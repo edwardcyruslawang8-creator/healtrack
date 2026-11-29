@@ -70,7 +70,21 @@
   padding: 28px;
 }
 .ppf-identity{ flex: 1.5; min-width: 220px; }
-.ppf-name{ font-size: 22px; font-weight: 800; color: var(--adm-text); margin: 0 0 4px; }
+.ppf-name-row{ display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
+.ppf-name{ font-size: 22px; font-weight: 800; color: var(--adm-text); margin: 0; }
+.ppf-edit-btn{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--adm-red-bright);
+  background: transparent;
+  border: 1px solid var(--adm-border);
+  border-radius: 8px;
+  padding: 4px 10px;
+}
+.ppf-edit-btn:hover{ background: var(--adm-border); }
 .ppf-meta{ font-size: 13.5px; color: var(--adm-text-muted); margin: 0 0 10px; }
 .ppf-contact-row{ display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--adm-text); margin-bottom: 6px; flex-wrap: wrap; }
 .ppf-contact-row i{ color: var(--adm-text-soft); }

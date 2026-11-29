@@ -111,6 +111,8 @@ $doctorNavItems = [
 <link rel="stylesheet" href="<?= asset_url('/assets/css/doctor_dashboard.css') ?>">
 <!-- Patient Profile page styles (breadcrumb, profile header, overview cards) — shared verbatim with medical-staff/patient_profile.php -->
 <link rel="stylesheet" href="<?= asset_url('/assets/css/patient_profile.css') ?>">
+<link rel="stylesheet" href="<?= asset_url('/assets/css/styled-select.css') ?>">
+<link rel="stylesheet" href="<?= asset_url('/assets/css/add_patient_modal.css') ?>">
 </head>
 <body class="adm-body">
 
@@ -269,7 +271,10 @@ $doctorNavItems = [
     <!-- ============ PATIENT PROFILE HEADER CARD ============ -->
     <div class="adm-card ppf-profile-card">
         <div class="ppf-identity">
-            <h2 class="ppf-name"><?= htmlspecialchars($patient['name']) ?></h2>
+            <div class="ppf-name-row">
+                <h2 class="ppf-name"><?= htmlspecialchars($patient['name']) ?></h2>
+                <button type="button" class="ppf-edit-btn" data-bs-toggle="modal" data-bs-target="#editPatientModal"><i class="bi bi-pencil-fill"></i> Edit</button>
+            </div>
             <p class="ppf-meta"><?= htmlspecialchars($patient['gender']) ?> &bull; <?= (int) $patient['age'] ?> years old (<?= htmlspecialchars($patient['birthDate']) ?>)</p>
             <div class="ppf-contact-row"><i class="bi bi-telephone-fill"></i> <?= htmlspecialchars($patient['phone']) ?><span class="ppf-contact-sep"></span><i class="bi bi-envelope-fill"></i> <?= htmlspecialchars($patient['email']) ?></div>
             <div class="ppf-contact-row"><i class="bi bi-geo-alt-fill"></i> <?= htmlspecialchars($patient['address']) ?></div>
@@ -289,6 +294,8 @@ $doctorNavItems = [
             <div class="ppf-info-item"><span class="ppf-info-label">Last Visit</span><span class="ppf-info-value"><?= htmlspecialchars($patient['lastVisit']) ?></span></div>
         </div>
     </div>
+
+    <?php $patientRawFields = hc_get_patient_raw_fields($patient['id']); require __DIR__ . '/../includes/shared/edit_patient_modal.php'; ?>
 
     <!-- ============ PROFILE TABS ============
          Every tab now links to a real page (see this page's header
@@ -465,5 +472,7 @@ $doctorNavItems = [
 <script src="<?= asset_url('/assets/js/hc-dialogs.js') ?>"></script>
 <script src="<?= asset_url('/assets/js/admin-sidebar-toggle.js') ?>"></script>
 <script src="<?= asset_url('/assets/js/ajax-tab-nav.js') ?>"></script>
+<script src="<?= asset_url('/assets/js/styled-select.js') ?>"></script>
+<script src="<?= asset_url('/assets/js/edit-patient.js') ?>"></script>
 </body>
 </html>

@@ -26,16 +26,69 @@ if (!function_exists('hc_format_patient_address')) {
      * address display and every patient search (Quick Search, Patient
      * Management) goes through this, so typing a barangay name finds
      * that barangay's patients.
+     *
+     * The barangay/city are skipped if either already appears in the
+     * free-text address line (case-insensitive substring check) — a
+     * real, confirmed gap this closes: the CURRENT Add Patient form
+     * tells staff not to repeat barangay/city in the address line
+     * (includes/medical-staff/add_patient_modal.php's own help text),
+     * but older records typed the full address into that one field
+     * anyway, so this always doubled it ("...Lipa City, Batangas, Brgy.
+     * Balintawak, Lipa City"). Still appends both normally for the
+     * common, correctly-split case — this only skips what's already
+     * there, never drops a part that isn't, so patient search by
+     * barangay name is unaffected either way.
      */
     function hc_format_patient_address(array $f): string
     {
+        $address = trim((string) ($f['address'] ?? ''));
+        $barangay = trim((string) ($f['barangay'] ?? ''));
+        $city = trim((string) ($f['city'] ?? ''));
+
         $parts = array_filter([
-            trim((string) ($f['address'] ?? '')),
-            trim((string) ($f['barangay'] ?? '')) !== '' ? 'Brgy. ' . trim((string) $f['barangay']) : '',
-            trim((string) ($f['city'] ?? '')),
+            $address,
+            ($barangay !== '' && stripos($address, $barangay) === false) ? 'Brgy. ' . $barangay : '',
+            ($city !== '' && stripos($address, $city) === false) ? $city : '',
         ], fn ($part) => $part !== '');
 
         return $parts ? implode(', ', $parts) : '—';
+    }
+}
+
+if (!function_exists('hc_get_patient_raw_fields')) {
+    /**
+     * The raw, unformatted doc fields an edit form needs (as typed,
+     * before hc_get_patient_profile()'s own display formatting —
+     * joined address, computed age, "(no name)" fallback, etc.) —
+     * kept separate from that function so its existing, depended-on
+     * return shape stays untouched. Used by
+     * includes/shared/edit_patient_modal.php via each role's
+     * patient_profile.php to pre-fill the Edit Patient form.
+     */
+    function hc_get_patient_raw_fields(string $id): ?array
+    {
+        global $firestore;
+
+        if ($id === '') {
+            return null;
+        }
+
+        $doc = $firestore->getDocument('patients', $id);
+        if ($doc === null) {
+            return null;
+        }
+
+        return [
+            'firstName' => (string) ($doc['firstName'] ?? ''),
+            'middleName' => (string) ($doc['middleName'] ?? ''),
+            'lastName' => (string) ($doc['lastName'] ?? ''),
+            'phone' => (string) ($doc['contact'] ?? ''),
+            'civilStatus' => (string) ($doc['civilStatus'] ?? ''),
+            'occupation' => (string) ($doc['occupation'] ?? ''),
+            'address' => (string) ($doc['address'] ?? ''),
+            'barangay' => (string) ($doc['barangay'] ?? ''),
+            'city' => (string) ($doc['city'] ?? ''),
+        ];
     }
 }
 
