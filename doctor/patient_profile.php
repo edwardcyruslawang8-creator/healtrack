@@ -271,14 +271,15 @@ $doctorNavItems = [
     <!-- ============ PATIENT PROFILE HEADER CARD ============ -->
     <div class="adm-card ppf-profile-card">
         <div class="ppf-identity">
-            <div class="ppf-name-row">
-                <h2 class="ppf-name"><?= htmlspecialchars($patient['name']) ?></h2>
-                <button type="button" class="ppf-edit-btn" data-bs-toggle="modal" data-bs-target="#editPatientModal"><i class="bi bi-pencil-fill"></i> Edit</button>
-            </div>
+            <h2 class="ppf-name"><?= htmlspecialchars($patient['name']) ?></h2>
             <p class="ppf-meta"><?= htmlspecialchars($patient['gender']) ?> &bull; <?= (int) $patient['age'] ?> years old (<?= htmlspecialchars($patient['birthDate']) ?>)</p>
             <div class="ppf-contact-row"><i class="bi bi-telephone-fill"></i> <?= htmlspecialchars($patient['phone']) ?><span class="ppf-contact-sep"></span><i class="bi bi-envelope-fill"></i> <?= htmlspecialchars($patient['email']) ?></div>
             <div class="ppf-contact-row"><i class="bi bi-geo-alt-fill"></i> <?= htmlspecialchars($patient['address']) ?></div>
         </div>
+
+        <button type="button" class="ppf-edit-btn" data-bs-toggle="modal" data-bs-target="#editPatientModal"><i class="bi bi-pencil-fill"></i> Edit</button>
+
+        <div class="ppf-details-divider"></div>
 
         <div class="ppf-info-col">
             <div class="ppf-info-item"><span class="ppf-info-label">Blood Type</span><span class="ppf-info-value"><?= htmlspecialchars($patient['bloodType']) ?></span></div>

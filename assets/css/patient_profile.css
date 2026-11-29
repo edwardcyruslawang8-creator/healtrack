@@ -70,25 +70,49 @@
   padding: 28px;
 }
 .ppf-identity{ flex: 1.5; min-width: 220px; }
-.ppf-name-row{ display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
-.ppf-name{ font-size: 22px; font-weight: 800; color: var(--adm-text); margin: 0; }
-.ppf-edit-btn{
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--adm-red-bright);
-  background: transparent;
-  border: 1px solid var(--adm-border);
-  border-radius: 8px;
-  padding: 4px 10px;
-}
-.ppf-edit-btn:hover{ background: var(--adm-border); }
+.ppf-name{ font-size: 22px; font-weight: 800; color: var(--adm-text); margin: 0 0 4px; }
 .ppf-meta{ font-size: 13.5px; color: var(--adm-text-muted); margin: 0 0 10px; }
 .ppf-contact-row{ display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--adm-text); margin-bottom: 6px; flex-wrap: wrap; }
 .ppf-contact-row i{ color: var(--adm-text-soft); }
 .ppf-contact-sep{ width: 1px; height: 14px; background: var(--adm-border); margin: 0 10px; }
+
+/* Edit button — a flex sibling of .ppf-identity (not nested inside it),
+   placed right before .ppf-details-divider/.ppf-info-col in markup so
+   it sits at the upper-right corner of the main patient info section,
+   immediately before the additional-details columns. align-items:
+   flex-start on .ppf-profile-card already puts every flex child's top
+   edge on the same line as .ppf-name (the first line inside
+   .ppf-identity), which is what aligns it with the patient's name
+   without needing its own wrapper row. Same filled-maroon button style
+   every other primary action in this app already uses
+   (.adm-modal-btn-submit/.btn-add-facility) — reused tokens, not a new
+   color. */
+.ppf-edit-btn{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  background: var(--adm-red-bright);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background .15s ease;
+}
+.ppf-edit-btn:hover{ background: var(--adm-red-bright-hover); color: #fff; }
+
+/* Subtle vertical divider between the main patient info and the
+   additional-details columns. align-self: stretch (overriding the
+   card's own align-items: flex-start just for this one item) makes it
+   span the full row height. */
+.ppf-details-divider{
+  width: 1px;
+  align-self: stretch;
+  background: var(--adm-border);
+}
 
 .ppf-info-col{ display: flex; flex-direction: column; gap: 16px; min-width: 130px; }
 .ppf-info-item{ display: flex; flex-direction: column; gap: 3px; }
@@ -209,5 +233,16 @@
   .ppf-row-3{ grid-template-columns: 1fr; }
 }
 @media (max-width: 767.98px){
-  .ppf-profile-card{ flex-direction: column; }
+  /* flex-wrap: nowrap here too — the desktop row layout wraps onto a
+     second line at in-between widths (the identity block + button +
+     divider + both info columns no longer fit on one row), and that
+     wrap combined with flex-direction: column below let the Edit
+     button render past the card's own right edge. A single
+     non-wrapping column avoids that entirely. */
+  .ppf-profile-card{ flex-direction: column; flex-wrap: nowrap; }
+  /* Stacked layout: the vertical divider has nothing to separate
+     side-by-side anymore, and the button right-aligns itself instead
+     of sitting flush against the card's (now full-width) left edge. */
+  .ppf-details-divider{ display: none; }
+  .ppf-edit-btn{ align-self: flex-end; margin-left: auto; }
 }
