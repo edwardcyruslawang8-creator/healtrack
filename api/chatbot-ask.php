@@ -58,6 +58,14 @@
  *      as "covered areas"), answering with a real barangay list instead
  *      of the bot's actual limitations. See
  *      hc_chatbot_is_capability_question()'s own header comment.
+ *   0d4. Meta-question about ESCALATING to a human representative —
+ *      same tier as #0d3, for a different confirmed failure: "...a human
+ *      representative?" fell past Dialogflow all the way to
+ *      hc_chatbot_find_medicine_match()'s unconditional first-word fuzzy
+ *      match, which matched "human" against "Human Papillomavirus (HPV)
+ *      Vaccine" (its real first word) and answered with that vaccine's
+ *      stock status instead. See
+ *      hc_chatbot_is_escalation_question()'s own header comment.
  *   0e. Short follow-up reference ("how many are there", "is it
  *      available") — resolved against the ONE most-recently-discussed
  *      subject, stashed in $_SESSION by whichever path (Dialogflow/
@@ -175,6 +183,7 @@ $answer ??= hc_chatbot_is_security_bypass_request($lowerMessage) ? hc_chatbot_se
 $answer ??= hc_chatbot_is_accreditation_request($lowerMessage) ? hc_chatbot_accreditation_reply() : null;
 $answer ??= hc_chatbot_is_disease_statistics_request($lowerMessage) ? hc_chatbot_disease_statistics_reply() : null;
 $answer ??= hc_chatbot_is_capability_question($lowerMessage) ? hc_chatbot_capability_reply() : null;
+$answer ??= hc_chatbot_is_escalation_question($lowerMessage) ? hc_chatbot_escalation_reply() : null;
 // 0e. Short follow-up reference to whatever subject was just discussed
 // — a medicine, a doctor, a health topic, the vaccination
 // announcement, a scoped contact answer ("how many are there", "is he

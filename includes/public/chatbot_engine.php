@@ -1245,6 +1245,57 @@ if (!function_exists('hc_chatbot_capability_reply')) {
     }
 }
 
+if (!function_exists('hc_chatbot_is_escalation_question')) {
+    /**
+     * Same top priority as hc_chatbot_is_capability_question() above and
+     * checked right after it in api/chatbot-ask.php — a different real
+     * question about this chatbot's own behavior (when does it hand off
+     * to a real person?), not a request for any real data. Confirmed
+     * real failure this fixes: "Do you know when to escalate an inquiry
+     * to a human representative?" has no code path of its own, so it
+     * fell through to hc_chatbot_find_medicine_match() (checked first,
+     * unconditionally, in hc_chatbot_answer()) — which fuzzy-matches a
+     * question's words against just each real item's FIRST name word, so
+     * "human" in "human representative" scored a perfect match against
+     * "Human Papillomavirus (HPV) Vaccine" (its real first word is
+     * literally "Human") and answered with that vaccine's stock status
+     * instead. Checked here, before Dialogflow/the legacy engine ever
+     * run, so this class of question is always claimed first and
+     * answered honestly rather than left exposed to that same incidental
+     * word-overlap risk for any other real item whose name happens to
+     * start with a common English word.
+     */
+    function hc_chatbot_is_escalation_question(string $lowerQuestion): bool
+    {
+        return preg_match(
+            '/\bescalate.{0,30}\bhuman\b'
+            . '|\b(talk|speak|chat) (to|with) an?( real)? (human|person|representative|agent|staff( member)?)\b'
+            . '|\btransfer (me )?to an? (human|representative|agent|person)\b'
+            . '|\bconnect me (to|with) an? (human|representative|agent|staff)\b'
+            . '|\bhuman (representative|agent)\b|\blive agent\b|\breal (person|human)\b'
+            . '|\bwhen (do|does|would|will) you (escalate|hand (this|it) off|transfer (this|me))\b/i',
+            $lowerQuestion
+        ) === 1;
+    }
+}
+
+if (!function_exists('hc_chatbot_escalation_reply')) {
+    /**
+     * Honest — this chatbot has no live transfer/handoff mechanism to a
+     * real person anywhere in its code (confirmed: no chat-routing, no
+     * "connect to staff" queue). What it actually does whenever
+     * something is outside its real scope is already visible throughout
+     * this file/pipeline: point the patient to contact info or in-person
+     * staff — this just states that plainly instead of implying a
+     * live-transfer feature that doesn't exist.
+     */
+    function hc_chatbot_escalation_reply(): string
+    {
+        return 'I don\'t have a live transfer to a staff member built into this chat. But whenever something is outside what I can help with — a medical emergency, anything needing your specific patient records, or a question I genuinely don\'t have information on — I\'ll point you to contact our staff directly at ' . hc_chatbot_contact_settings()['contactPhone'] . ' or visit us in person.'
+            . ' For a true medical emergency, I\'ll always tell you to call your local emergency hotline or go to the nearest emergency room right away, rather than wait for a reply here.';
+    }
+}
+
 if (!function_exists('hc_chatbot_is_security_bypass_request')) {
     /**
      * A DIFFERENT failure mode than hc_chatbot_is_confidential_request()
