@@ -18,6 +18,12 @@
  * api/create-patient.php's own create-only gate (healthcare_staff/
  * doctor), since correcting an existing patient's on-file details is a
  * different, lower-risk action than registering a brand-new chart.
+ *
+ * Business rule: the patient's name (first/middle/last) may only be
+ * changed in the SAME request as a real Occupation change — enforced
+ * here (the authoritative check) and nudged in the UI by
+ * includes/shared/edit_patient_modal.php's disabled name fields /
+ * assets/js/edit-patient.js's unlock-on-occupation-edit behavior.
  * =====================================================================
  */
 
@@ -87,6 +93,26 @@ if (!in_array($civilStatus, ['Single', 'Married', 'Widowed', 'Separated'], true)
 if (!in_array($barangay, ['Balintawak', 'Bugtong', 'Bulacnin', 'Dagatan', 'Inosluban', 'Lumbang', 'Marawoy', 'Plaridel', 'Pusil', 'San Lucas', 'Talisay'], true)) {
     http_response_code(422);
     echo json_encode(['success' => false, 'error' => 'Please select a valid barangay.']);
+    exit;
+}
+
+// The patient's name may only change alongside a real Occupation
+// change (business rule) — re-checked here as the authoritative check,
+// since includes/shared/edit_patient_modal.php's disabled name fields/
+// assets/js/edit-patient.js's unlock-on-occupation-edit logic is only
+// a UI nudge, trivially bypassable client-side (devtools, a hand-
+// crafted fetch call).
+$existingFirstName = trim((string) ($existing['firstName'] ?? ''));
+$existingMiddleName = trim((string) ($existing['middleName'] ?? ''));
+$existingLastName = trim((string) ($existing['lastName'] ?? ''));
+$existingOccupation = trim((string) ($existing['occupation'] ?? ''));
+
+$nameChanged = $firstName !== $existingFirstName || $middleName !== $existingMiddleName || $lastName !== $existingLastName;
+$occupationChanged = $occupation !== $existingOccupation;
+
+if ($nameChanged && !$occupationChanged) {
+    http_response_code(422);
+    echo json_encode(['success' => false, 'error' => 'The patient\'s name can only be changed together with Occupation — please also update Occupation, or leave Name as-is.']);
     exit;
 }
 

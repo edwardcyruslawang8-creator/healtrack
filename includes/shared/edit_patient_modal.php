@@ -37,19 +37,25 @@
 
           <div class="apm-section">
             <h6 class="apm-section-title">Personal Information</h6>
+            <!-- Name fields start locked — only unlocked once Occupation
+                 below is actually edited (see assets/js/edit-patient.js's
+                 wireNameLock()). Re-checked server-side too in
+                 api/update-patient.php, since disabled/readonly is
+                 trivially bypassable client-side. -->
+            <p class="apm-field-help" id="epmNameLockNote"><i class="bi bi-lock-fill"></i> Name can only be changed together with Occupation — edit Occupation below to unlock it.</p>
             <div class="apm-grid apm-grid-3">
               <div class="apm-field">
                 <label for="epmFirstName">First Name<span class="req">*</span></label>
-                <input type="text" class="form-control" id="epmFirstName" value="<?= htmlspecialchars($epf['firstName'] ?? '') ?>" required>
+                <input type="text" class="form-control" id="epmFirstName" value="<?= htmlspecialchars($epf['firstName'] ?? '') ?>" required disabled>
                 <div class="invalid-feedback">Required.</div>
               </div>
               <div class="apm-field">
                 <label for="epmMiddleName">Middle Name</label>
-                <input type="text" class="form-control" id="epmMiddleName" value="<?= htmlspecialchars($epf['middleName'] ?? '') ?>">
+                <input type="text" class="form-control" id="epmMiddleName" value="<?= htmlspecialchars($epf['middleName'] ?? '') ?>" disabled>
               </div>
               <div class="apm-field">
                 <label for="epmLastName">Last Name<span class="req">*</span></label>
-                <input type="text" class="form-control" id="epmLastName" value="<?= htmlspecialchars($epf['lastName'] ?? '') ?>" required>
+                <input type="text" class="form-control" id="epmLastName" value="<?= htmlspecialchars($epf['lastName'] ?? '') ?>" required disabled>
                 <div class="invalid-feedback">Required.</div>
               </div>
             </div>

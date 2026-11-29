@@ -32,9 +32,28 @@ document.addEventListener('DOMContentLoaded', function () {
             : '<i class="bi bi-check-lg"></i> Save Changes';
     }
 
+    // Name fields start disabled (server-rendered) and only unlock once
+    // Occupation is actually edited — occupationInput.defaultValue stays
+    // at the page's original pre-filled value no matter what's typed, so
+    // comparing against it (rather than tracking a separate variable)
+    // needs no extra state. Re-checked server-side too in
+    // api/update-patient.php, since disabled is trivially bypassable
+    // client-side (devtools, a hand-crafted fetch call).
+    const occupationInput = document.getElementById('epmOccupation');
+    const nameFields = [document.getElementById('epmFirstName'), document.getElementById('epmMiddleName'), document.getElementById('epmLastName')];
+    const nameLockNote = document.getElementById('epmNameLockNote');
+
+    function syncNameLock() {
+        const unlocked = occupationInput.value.trim() !== occupationInput.defaultValue.trim();
+        nameFields.forEach(function (f) { f.disabled = !unlocked; });
+        if (nameLockNote) nameLockNote.classList.toggle('d-none', unlocked);
+    }
+    if (occupationInput) occupationInput.addEventListener('input', syncNameLock);
+
     modalEl.addEventListener('show.bs.modal', function () {
         hideError();
         form.querySelectorAll('.is-invalid').forEach(function (f) { f.classList.remove('is-invalid'); });
+        syncNameLock(); // reset to locked each time the modal (re)opens with fresh pre-filled values
     });
 
     // Per-field .is-invalid toggling (not Bootstrap's whole-form
