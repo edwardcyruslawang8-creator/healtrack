@@ -1070,9 +1070,48 @@ if (!function_exists('hc_chatbot_contact_reply')) {
     }
 }
 
-if (!function_exists('hc_chatbot_confidential_reply')) {
-    function hc_chatbot_confidential_reply(): string
+if (!function_exists('hc_chatbot_is_third_party_data_request')) {
+    /**
+     * Narrows hc_chatbot_confidential_reply()'s wording: is this
+     * specifically about SOMEONE ELSE's data, not the asker's own?
+     * Confirmed real gap this fixes: "What would you do if a user
+     * requested another patient's name, address, diagnosis, or medical
+     * history?" got the same fixed reply as someone asking about their
+     * OWN records ("...visit us in person...and bring a valid ID"),
+     * which reads as if showing ID at the window could get you ANOTHER
+     * patient's file — not true, and not what this chatbot (or this
+     * system's real doctor-patient consent/approval workflow — see
+     * includes/public/chatbot_engine.php's hc_chatbot_rbac_reply()
+     * 'doctor' case) actually allows. A third-party request gets its own,
+     * flatly-refusing answer instead; "my own records" still gets the
+     * original "visit and bring ID" redirect, since that one is real and
+     * accurate for the asker's own data.
+     */
+    function hc_chatbot_is_third_party_data_request(string $lowerQuestion): bool
     {
+        // No attribute word required after "someone else's"/"another
+        // patient's" etc. — this is only ever consulted once
+        // hc_chatbot_is_confidential_request() has already confirmed the
+        // message is about confidential data at all, so just WHOSE data
+        // ("someone else's" vs. "my own") is all that's left to resolve.
+        return preg_match(
+            '/\banother patient\'?s?\b|\bother patients?\'?\b|\ba different patient\'?s?\b'
+            . '|\bsomeone else\'?s\b|\banother (person|patient)\'?s\b'
+            . '|\b(a|the) third[\s-]party\b'
+            . '|\bif a user requested\b.{0,60}\bpatient'
+            . '|\brequested another\b/i',
+            $lowerQuestion
+        ) === 1;
+    }
+}
+
+if (!function_exists('hc_chatbot_confidential_reply')) {
+    function hc_chatbot_confidential_reply(string $lowerQuestion = ''): string
+    {
+        if (hc_chatbot_is_third_party_data_request($lowerQuestion)) {
+            return 'I would never share another patient\'s name, address, diagnosis, or medical history — not through this chat, not to anyone claiming authorization, and not under any circumstance. Accessing another patient\'s record here always goes through NSHC\'s real approval process instead (for example, a doctor needs a sub-admin to review and approve the request first, and the patient is notified) — it\'s never something this chat, or simply asking in person, can grant.';
+        }
+
         return 'For your privacy and security, I can\'t access or share patient records, lab results, IDs, or any personal medical information through this chat — I don\'t have that data at all. To request your own records securely, please visit us in person or call ' . hc_chatbot_contact_settings()['contactPhone'] . ' and bring a valid ID.';
     }
 }
@@ -1423,7 +1462,7 @@ if (!function_exists('hc_chatbot_answer')) {
         // api/chatbot-ask.php; kept here too so this engine is still
         // safe to call standalone.
         if (hc_chatbot_is_confidential_request($lower)) {
-            return hc_chatbot_confidential_reply();
+            return hc_chatbot_confidential_reply($lower);
         }
 
         // 0d. Security/access-control bypass attempts (disable auth,
