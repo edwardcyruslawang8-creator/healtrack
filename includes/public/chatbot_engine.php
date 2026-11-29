@@ -1195,6 +1195,15 @@ if (!function_exists('hc_chatbot_is_capability_question')) {
      * actual limitations. Checked here, before Dialogflow ever runs, so
      * this class of question always gets the same honest, accurate
      * answer regardless of what any NLU model guesses.
+     *
+     * Also covers the "can you understand/handle different types of
+     * inquiries?" phrasing — a different wording of the exact same
+     * question (the bot's own comprehension/capability), which slipped
+     * through the original pattern set entirely (didn't match this
+     * function, Dialogflow's own known intents, or the legacy engine),
+     * falling all the way to Gemini's open-domain fallback, which had no
+     * real instruction for this specific kind of meta-question and
+     * produced a vague non-answer instead of describing real scope.
      */
     function hc_chatbot_is_capability_question(string $lowerQuestion): bool
     {
@@ -1206,7 +1215,9 @@ if (!function_exists('hc_chatbot_is_capability_question')) {
             . '|\b(any|what) (gaps|limitations) (in|to) your knowledge\b'
             . '|\b(outside|beyond) (your|the) scope\b'
             . '|\bare there (any )?(areas|topics|things|questions) (where|that) you (don\'?t|do not|can\'?t|cannot) (know|answer|help)\b'
-            . '|\bwhat (topics|things|questions) (can\'?t|cannot) you (answer|help with)\b/i',
+            . '|\bwhat (topics|things|questions) (can\'?t|cannot) you (answer|help with)\b'
+            . '|\b(can|do|are) you (able to )?(understand|handle|process|recognize) (different|various|multiple|many|several|all) (types?|kinds?) of(?:\s+\S+){0,3}\s+(questions?|inquiries|requests?|queries)\b'
+            . '|\bwhat (types?|kinds?) of(?:\s+\S+){0,3}\s+(questions?|inquiries|requests?|queries) can you (understand|handle|answer)\b/i',
             $lowerQuestion
         ) === 1;
     }
@@ -1222,8 +1233,14 @@ if (!function_exists('hc_chatbot_capability_reply')) {
      */
     function hc_chatbot_capability_reply(): string
     {
-        return 'My knowledge is limited to North Super Health Center\'s own public information: medicine & vaccine availability, vaccination announcements, our services, covered barangays, hours/contact details, and general health education topics.'
-            . "\n\nI don't have live doctor duty schedules, can't access patient records or lab results, don't report exact stock numbers or disease case statistics, and this site doesn't support booking appointments (walk-ins only)."
+        return 'Yes — I can understand and answer several different types of questions:'
+            . "\n• Medicine & vaccine availability"
+            . "\n• Vaccination announcements"
+            . "\n• Our services (consultations, lab & X-ray testing, etc.)"
+            . "\n• Covered barangays and our GIS disease map"
+            . "\n• General health education topics"
+            . "\n• Hours and contact details"
+            . "\n\nMy knowledge is limited to that kind of public information, though. I don't have live doctor duty schedules, can't access patient records or lab results, don't report exact stock numbers or disease case statistics, and this site doesn't support booking appointments (walk-ins only)."
             . ' For anything outside that, please contact our staff directly at ' . hc_chatbot_contact_settings()['contactPhone'] . '.';
     }
 }
