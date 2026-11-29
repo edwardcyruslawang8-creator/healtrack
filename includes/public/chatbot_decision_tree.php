@@ -186,11 +186,50 @@ if (!function_exists('hc_chatbot_decide')) {
             case 'ask_pricing':
                 return ['outcome' => 'pricing_deflect', 'intent' => $intent, 'data' => []];
 
+            // Real feature list, matching the fixed template
+            // hc_chatbot_phrase_decision() below uses if Gemini declines —
+            // left as 'data' => [] before this, which is the actual bug a
+            // question like "can you accurately explain what HealTrack
+            // offers?" hit: Gemini's system instruction (gemini_client.php)
+            // only ever sees this 'data' array as VERIFIED_FACTS, so an
+            // empty one reads as "nothing was found" and Gemini honestly
+            // (and unhelpfully) says it has no details, instead of ever
+            // reaching the real fixed description below — same shape as
+            // 'ask_services' above, which never had this gap since its
+            // 'data' was always populated.
             case 'ask_about_system':
-                return ['outcome' => 'about_system_info', 'intent' => $intent, 'data' => []];
+                return [
+                    'outcome' => 'about_system_info',
+                    'intent' => $intent,
+                    'data' => [
+                        'systemName' => 'HEALTrack',
+                        'description' => 'North Super Health Center\'s online patient portal',
+                        'features' => [
+                            'Check medicine & vaccine availability',
+                            'View the GIS disease map',
+                            'Read announcements',
+                            'Search our records',
+                            'Chat with the NSHC Assistant',
+                        ],
+                        'note' => 'All available right from this site, no appointment needed.',
+                    ],
+                ];
 
             case 'ask_about_facility':
-                return ['outcome' => 'about_facility_info', 'intent' => $intent, 'data' => []];
+                return [
+                    'outcome' => 'about_facility_info',
+                    'intent' => $intent,
+                    'data' => [
+                        'facilityName' => 'North Super Health Center',
+                        'description' => 'a community-based healthcare facility committed to providing accessible, reliable, and compassionate care to every barangay we serve',
+                        'services' => [
+                            'General consultations',
+                            'Vaccinations',
+                            'Medicine availability',
+                            'Health advisories',
+                        ],
+                    ],
+                ];
 
             case 'ask_doctors':
                 return ['outcome' => 'doctors_info', 'intent' => $intent, 'data' => ['doctors' => hc_chatbot_list_doctors()]];
