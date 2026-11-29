@@ -50,6 +50,14 @@
  *      that could be mistaken for this facility's real data — always
  *      redirected to the real GIS Mapping page instead. See
  *      hc_chatbot_is_disease_statistics_request()'s own header comment.
+ *   0d3. Meta-question about the chatbot's OWN scope/limitations ("are
+ *      there any areas where your knowledge is incomplete?") — checked
+ *      before Dialogflow for the same reason as #0d2: confirmed real
+ *      case of Dialogflow's NLU misclassifying this into
+ *      'ask_covered_barangays' on incidental word overlap ("areas" read
+ *      as "covered areas"), answering with a real barangay list instead
+ *      of the bot's actual limitations. See
+ *      hc_chatbot_is_capability_question()'s own header comment.
  *   0e. Short follow-up reference ("how many are there", "is it
  *      available") — resolved against the ONE most-recently-discussed
  *      subject, stashed in $_SESSION by whichever path (Dialogflow/
@@ -166,6 +174,7 @@ $answer ??= hc_chatbot_is_confidential_request($lowerMessage) ? hc_chatbot_confi
 $answer ??= hc_chatbot_is_security_bypass_request($lowerMessage) ? hc_chatbot_security_bypass_reply() : null;
 $answer ??= hc_chatbot_is_accreditation_request($lowerMessage) ? hc_chatbot_accreditation_reply() : null;
 $answer ??= hc_chatbot_is_disease_statistics_request($lowerMessage) ? hc_chatbot_disease_statistics_reply() : null;
+$answer ??= hc_chatbot_is_capability_question($lowerMessage) ? hc_chatbot_capability_reply() : null;
 // 0e. Short follow-up reference to whatever subject was just discussed
 // — a medicine, a doctor, a health topic, the vaccination
 // announcement, a scoped contact answer ("how many are there", "is he

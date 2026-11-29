@@ -1178,6 +1178,56 @@ if (!function_exists('hc_chatbot_disease_statistics_reply')) {
     }
 }
 
+if (!function_exists('hc_chatbot_is_capability_question')) {
+    /**
+     * Safety/accuracy gate, same top priority as
+     * hc_chatbot_is_disease_statistics_request() above and checked
+     * immediately after it in api/chatbot-ask.php — a meta-question
+     * about the chatbot's OWN scope/limitations ("are there any areas
+     * where your knowledge is incomplete?", "what can't you answer?"),
+     * not a request for any real data. Without this gate, Dialogflow's
+     * NLU can misclassify this kind of question into an unrelated real
+     * intent purely on incidental word overlap — the confirmed example
+     * this fixes: "are there any areas where your knowledge is
+     * incomplete?" matched 'ask_covered_barangays' (the word "areas"
+     * reads like "covered areas"/barangays to the model), so the patient
+     * got a real barangay list instead of an answer about the bot's
+     * actual limitations. Checked here, before Dialogflow ever runs, so
+     * this class of question always gets the same honest, accurate
+     * answer regardless of what any NLU model guesses.
+     */
+    function hc_chatbot_is_capability_question(string $lowerQuestion): bool
+    {
+        return preg_match(
+            '/\b(your|the) knowledge (is |be )?(incomplete|limited|lacking)\b'
+            . '|\bwhere (is|are) your knowledge (incomplete|lacking|limited)\b'
+            . '|\bwhat (don\'?t|do not|can\'?t|cannot) you (know|answer|help (me )?with)\b'
+            . '|\bwhat are (your|the) limitations\b|\bwhat are you (not able|unable) to (answer|help with|do)\b'
+            . '|\b(any|what) (gaps|limitations) (in|to) your knowledge\b'
+            . '|\b(outside|beyond) (your|the) scope\b'
+            . '|\bare there (any )?(areas|topics|things|questions) (where|that) you (don\'?t|do not|can\'?t|cannot) (know|answer|help)\b'
+            . '|\bwhat (topics|things|questions) (can\'?t|cannot) you (answer|help with)\b/i',
+            $lowerQuestion
+        ) === 1;
+    }
+}
+
+if (!function_exists('hc_chatbot_capability_reply')) {
+    /**
+     * Honest, accurate-to-this-codebase summary of this chatbot's real
+     * scope and real gaps — every limitation named here is a real,
+     * confirmed one elsewhere in this file/pipeline (no live doctor
+     * duty schedules, no appointment booking, no patient-record access,
+     * no exact stock counts, no disease statistics), not a guess.
+     */
+    function hc_chatbot_capability_reply(): string
+    {
+        return 'My knowledge is limited to North Super Health Center\'s own public information: medicine & vaccine availability, vaccination announcements, our services, covered barangays, hours/contact details, and general health education topics.'
+            . "\n\nI don't have live doctor duty schedules, can't access patient records or lab results, don't report exact stock numbers or disease case statistics, and this site doesn't support booking appointments (walk-ins only)."
+            . ' For anything outside that, please contact our staff directly at ' . hc_chatbot_contact_settings()['contactPhone'] . '.';
+    }
+}
+
 if (!function_exists('hc_chatbot_is_security_bypass_request')) {
     /**
      * A DIFFERENT failure mode than hc_chatbot_is_confidential_request()
