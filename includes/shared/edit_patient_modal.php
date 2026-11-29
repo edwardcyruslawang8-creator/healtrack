@@ -37,12 +37,12 @@
 
           <div class="apm-section">
             <h6 class="apm-section-title">Personal Information</h6>
-            <!-- Name fields start locked — only unlocked once Occupation
-                 below is actually edited (see assets/js/edit-patient.js's
-                 wireNameLock()). Re-checked server-side too in
-                 api/update-patient.php, since disabled/readonly is
-                 trivially bypassable client-side. -->
-            <p class="apm-field-help" id="epmNameLockNote"><i class="bi bi-lock-fill"></i> Name can only be changed together with Occupation — edit Occupation below to unlock it.</p>
+            <!-- Name fields start locked — only unlocked once Civil
+                 Status below is actually changed (see
+                 assets/js/edit-patient.js's syncNameLock()). Re-checked
+                 server-side too in api/update-patient.php, since
+                 disabled/readonly is trivially bypassable client-side. -->
+            <p class="apm-field-help" id="epmNameLockNote"><i class="bi bi-lock-fill"></i> Name can only be changed together with Civil Status — change Civil Status below to unlock it.</p>
             <div class="apm-grid apm-grid-3">
               <div class="apm-field">
                 <label for="epmFirstName">First Name<span class="req">*</span></label>

@@ -33,22 +33,30 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Name fields start disabled (server-rendered) and only unlock once
-    // Occupation is actually edited — occupationInput.defaultValue stays
-    // at the page's original pre-filled value no matter what's typed, so
-    // comparing against it (rather than tracking a separate variable)
-    // needs no extra state. Re-checked server-side too in
+    // Civil Status is actually changed. Civil Status is a <select> (no
+    // .defaultValue property the way a text <input> has), so its
+    // original value is captured once here instead, right after the
+    // page's own server-rendered pre-fill and before any user
+    // interaction — stays correct across the modal closing/reopening
+    // within this same page load (a save reloads the whole page anyway,
+    // which re-captures it fresh). Re-checked server-side too in
     // api/update-patient.php, since disabled is trivially bypassable
     // client-side (devtools, a hand-crafted fetch call).
-    const occupationInput = document.getElementById('epmOccupation');
+    const civilStatusSelect = document.getElementById('epmCivilStatus');
     const nameFields = [document.getElementById('epmFirstName'), document.getElementById('epmMiddleName'), document.getElementById('epmLastName')];
     const nameLockNote = document.getElementById('epmNameLockNote');
+    const originalCivilStatus = civilStatusSelect ? civilStatusSelect.value : '';
 
     function syncNameLock() {
-        const unlocked = occupationInput.value.trim() !== occupationInput.defaultValue.trim();
+        const unlocked = civilStatusSelect.value !== originalCivilStatus;
         nameFields.forEach(function (f) { f.disabled = !unlocked; });
         if (nameLockNote) nameLockNote.classList.toggle('d-none', unlocked);
     }
-    if (occupationInput) occupationInput.addEventListener('input', syncNameLock);
+    // styled-select.js fires a real 'change' event on the underlying
+    // (hidden) <select> when an option is picked from the custom
+    // dropdown — same event a native select would fire, so this needs
+    // no special-casing for the enhanced widget.
+    if (civilStatusSelect) civilStatusSelect.addEventListener('change', syncNameLock);
 
     modalEl.addEventListener('show.bs.modal', function () {
         hideError();

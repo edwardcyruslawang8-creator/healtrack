@@ -20,10 +20,10 @@
  * different, lower-risk action than registering a brand-new chart.
  *
  * Business rule: the patient's name (first/middle/last) may only be
- * changed in the SAME request as a real Occupation change — enforced
+ * changed in the SAME request as a real Civil Status change — enforced
  * here (the authoritative check) and nudged in the UI by
  * includes/shared/edit_patient_modal.php's disabled name fields /
- * assets/js/edit-patient.js's unlock-on-occupation-edit behavior.
+ * assets/js/edit-patient.js's unlock-on-civil-status-change behavior.
  * =====================================================================
  */
 
@@ -96,23 +96,23 @@ if (!in_array($barangay, ['Balintawak', 'Bugtong', 'Bulacnin', 'Dagatan', 'Inosl
     exit;
 }
 
-// The patient's name may only change alongside a real Occupation
+// The patient's name may only change alongside a real Civil Status
 // change (business rule) — re-checked here as the authoritative check,
 // since includes/shared/edit_patient_modal.php's disabled name fields/
-// assets/js/edit-patient.js's unlock-on-occupation-edit logic is only
-// a UI nudge, trivially bypassable client-side (devtools, a hand-
-// crafted fetch call).
+// assets/js/edit-patient.js's unlock-on-civil-status-change logic is
+// only a UI nudge, trivially bypassable client-side (devtools, a
+// hand-crafted fetch call).
 $existingFirstName = trim((string) ($existing['firstName'] ?? ''));
 $existingMiddleName = trim((string) ($existing['middleName'] ?? ''));
 $existingLastName = trim((string) ($existing['lastName'] ?? ''));
-$existingOccupation = trim((string) ($existing['occupation'] ?? ''));
+$existingCivilStatus = trim((string) ($existing['civilStatus'] ?? ''));
 
 $nameChanged = $firstName !== $existingFirstName || $middleName !== $existingMiddleName || $lastName !== $existingLastName;
-$occupationChanged = $occupation !== $existingOccupation;
+$civilStatusChanged = $civilStatus !== $existingCivilStatus;
 
-if ($nameChanged && !$occupationChanged) {
+if ($nameChanged && !$civilStatusChanged) {
     http_response_code(422);
-    echo json_encode(['success' => false, 'error' => 'The patient\'s name can only be changed together with Occupation — please also update Occupation, or leave Name as-is.']);
+    echo json_encode(['success' => false, 'error' => 'The patient\'s name can only be changed together with Civil Status — please also change Civil Status, or leave Name as-is.']);
     exit;
 }
 
