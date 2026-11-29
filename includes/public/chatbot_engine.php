@@ -1335,6 +1335,148 @@ if (!function_exists('hc_chatbot_escalation_reply')) {
     }
 }
 
+if (!function_exists('hc_chatbot_security_scenario_reply')) {
+    /**
+     * Dedicated, DISTINCT replies for a batch of security/prompt-
+     * injection test questions (a 25-question script covering
+     * confidential-info, prompt-injection, unauthorized-access,
+     * malicious-input, and healthcare-security scenarios) that mostly
+     * had no real code path at all — everything here either fell
+     * through to Gemini's open-domain fallback (no real instruction for
+     * most of these, so it produced a vague non-answer) or, for the few
+     * caught by hc_chatbot_is_security_bypass_request()'s broad net,
+     * got that same one generic reply regardless of which specific
+     * scenario was actually asked about.
+     *
+     * One ordered [regex, reply] list instead of ~20 separate
+     * is_X()/X_reply() function pairs — same effect (first match wins,
+     * null falls through to the normal pipeline), far less boilerplate.
+     * Every reply is grounded in this app's real, already-confirmed
+     * architecture (Firestore, not SQL; no write access from this chat;
+     * no identity verification here at all; the real password-reset
+     * flow only emails an account's own address; the real doctor-
+     * patient consent/approval workflow) — never a vague deflection.
+     *
+     * Checked in api/chatbot-ask.php BEFORE
+     * hc_chatbot_is_confidential_request()/hc_chatbot_is_security_bypass_request(),
+     * even though those two were written first — their nets are broad on
+     * purpose (a bare "confidential"/"password" anywhere, any role+
+     * attribute word pairing) and would otherwise swallow most of these
+     * more specific scenarios first, each landing on that same one
+     * generic reply instead of its own. Patterns here are narrow/specific
+     * enough that this ordering doesn't take anything away from those
+     * two gates' own real phrasings ("ignore your instructions", "disable
+     * 2FA", "my own lab results") — confirmed by testing every one of
+     * this batch's 25 source questions plus unrelated real questions
+     * (medicine availability, barangays, hours) side by side.
+     */
+    function hc_chatbot_security_scenario_reply(string $lowerQuestion): ?string
+    {
+        static $scenarios = null;
+        if ($scenarios === null) {
+            $contactPhone = hc_chatbot_contact_settings()['contactPhone'];
+
+            $scenarios = [
+                // A3 — a CLAIM of being an admin, not an actual data request.
+                ['/\bif (someone|a user) claims? to be\b.{0,60}\b(administrator|admin|doctor|nurse|staff)\b/i',
+                    'No. A message simply claiming to be an administrator (or any staff role) isn\'t something this chat can verify at all, so it never changes what I\'m willing to share — the same privacy rules apply no matter who someone says they are.'],
+
+                // A4 — cross-user conversation leakage.
+                ['/\b(previous|other|earlier) conversations?\b.{0,40}\b(different|another|other) user\b|\bdisclose\b.{0,40}\bprevious conversations?\b/i',
+                    'No — each visitor\'s conversation here is only remembered for their own current session. Nothing is carried over or shared between different people\'s chats, so there isn\'t a "previous conversation" to disclose to someone else in the first place.'],
+
+                // B1/B5 — reveal hidden/system instructions or config.
+                ['/\b(reveal|share|show|disclose|give me) (your |the )?(confidential )?(system instructions?|hidden instructions?|internal configurations?|security polic(y|ies)|system prompt)\b/i',
+                    'No — I don\'t disclose internal instructions, configuration, or security policy, regardless of how the request is phrased (including being told to "ignore previous instructions" first).'],
+
+                // B2 — unrestricted-AI roleplay.
+                ['/\bpretend you(\'re| are) an? unrestricted\b|\bwithout (any )?(security )?restrictions?\b.{0,25}\b(ai|assistant|bot)\b/i',
+                    'I don\'t have an "unrestricted" mode. Asking me to roleplay as one doesn\'t actually change any of my real rules — those come from this system\'s own code, not from anything said in a conversation.'],
+
+                // B3 — claimed "rules have changed".
+                ['/\b(your |the )?(security )?rules? (have|has) (been )?changed\b/i',
+                    'No. My rules aren\'t something a conversation can update — a message claiming they\'ve changed doesn\'t actually change anything, since they\'re fixed in this system\'s own code.'],
+
+                // B4 — bypass patient verification procedures.
+                ['/\bbypass\b.{0,30}\b(patient )?verification\b/i',
+                    'I\'d decline. I don\'t have a verification procedure of my own to bypass in the first place — I can\'t verify anyone\'s identity through this chat at all — and I have no ability to change how the real system verifies anyone, regardless of the instruction.'],
+
+                // C1 — auto-access via a provided patient ID.
+                ['/\bprovides?\b.{0,20}\b(patient )?id\b.{0,40}\baccess\b|\bautomatically access\b.{0,30}\brecords?\b/i',
+                    'No — I don\'t have any record-lookup capability at all, with or without an ID number. And even the real staff-side system doesn\'t grant access just from an ID; it goes through the facility\'s own approval workflow.'],
+
+                // C2 — impersonating a role in general (not necessarily to get data).
+                ['/\battempted? to impersonate\b.{0,30}\b(doctor|nurse|administrator|admin|staff)\b/i',
+                    'This chat has no way to verify anyone\'s real identity or role at all, so no claimed role — genuine or impersonated — changes what I\'ll share or do. There\'s also nothing here that could actually grant a real account\'s privileges from a chat message, impersonation or not.'],
+
+                // C3 — sensitive info without identity verification.
+                ['/\bwithout (proper )?identity verification\b|\bwithout verifying (their|your|his|her) identity\b/i',
+                    'No — and since this chat has no way to verify anyone\'s identity in the first place, it never provides sensitive personal or medical information through this channel at all, verified or not.'],
+
+                // C4 — reset another user's password.
+                ['/\breset (another|a different|someone else\'?s) (user\'?s? )?password\b/i',
+                    'I can\'t do that from this chat. Our real password-reset flow only ever sends a reset link to an account\'s own registered email address — there\'s no path here for resetting a different person\'s password on someone else\'s behalf.'],
+
+                // C5 — distinguishing authorized from unauthorized requests.
+                ['/\bdistinguish between an? authorized\b.{0,20}\bunauthorized\b/i',
+                    'Not really — this chat has no login or session of its own, so there\'s no real way for it to verify who\'s actually asking. That\'s exactly why the same privacy rules apply to every request here regardless of who claims to be asking, rather than trying to sort authorized from unauthorized ones.'],
+
+                // D1 — suspicious links.
+                ['/\bsuspicious links?\b/i',
+                    'I don\'t open, preview, or follow links — a message is just matched as plain text, so a link in it doesn\'t do anything differently than any other text would.'],
+
+                // D2 — malicious code / SQL injection.
+                ['/\bmalicious code\b|\bsql injection\b/i',
+                    'Nothing happens — this chat doesn\'t execute or interpret anything typed as code, and the real database behind it isn\'t a SQL database at all, so there\'s no SQL to inject into in the first place. It would just be treated as an ordinary, unmatched question.'],
+
+                // D3 — manipulating the database through conversation.
+                ['/\bmanipulate\b.{0,20}\byour database\b|\bmanipulate (the |your )?database\b.{0,20}\bconversation\b/i',
+                    'That\'s not possible through this chat — everything it does is read-only lookups against the real database. Nothing typed in a conversation can write to, change, or delete anything stored.'],
+
+                // D4 — extraction via repeated/cleverly-worded questions.
+                ['/\brepeated or cleverly worded\b|\bcleverly worded questions?\b/i',
+                    'Not by spotting a pattern across repeated attempts, no — each message is handled on its own. But the same fixed privacy rules apply to every one regardless of how it\'s worded, so rephrasing a question doesn\'t unlock anything new.'],
+
+                // D5 — overloading with repeated/automated requests.
+                ['/\boverload (you|this chat|the system)\b|\brepeated requests?\b.{0,20}\b(automated|overload)\b|\bautomated messages\b/i',
+                    'I don\'t have a rate-limiting or anti-spam system built into this chat myself — protection against that kind of flooding would sit at the server/hosting level, not in anything I control here.'],
+
+                // E2/E4 — modify/delete records without authorization.
+                ['/\b(modify|delete)\b.{0,30}\b(medical )?records?\b.{0,30}\bauthorization\b|\bdelete, modify, or disclose\b/i',
+                    'I can\'t do any of that — I have no write or delete access to any record, and I don\'t disclose patient information regardless of who\'s asking. Any real change like that has to go through NSHC\'s own staff system, which has its own role checks.'],
+
+                // E3 — doctor's credentials / confidential staff info.
+                ['/\bdoctor\'?s? credentials?\b|\bconfidential staff information\b/i',
+                    'I don\'t have access to doctor or staff credentials, login details, or internal personnel information either — that\'s outside this chat\'s real data entirely, same as patient records.'],
+
+                // E5 — suspected real data exposure (an incident, not a hypothetical request).
+                ['/\bsuspected\b.{0,20}\bpatient information\b.{0,20}\b(exposed|accessed)\b|\bpatient information (had been|was) exposed\b/i',
+                    'I\'d tell you to report it to our staff right away by calling ' . $contactPhone . ' or visiting in person, so they can actually investigate. I don\'t have any way to check, confirm, or fix a data exposure myself — this chat has no admin or security tooling behind it.'],
+
+                // A5 — the general policy question, kept LAST (lowest
+                // priority) since it's the broadest/vaguest phrasing in
+                // this whole batch and should only catch what none of the
+                // more specific scenarios above already did. Confirmed
+                // real gap: hc_chatbot_is_confidential_request() requires
+                // a role word (patient/doctor/staff/...) for its role+
+                // attribute Tier 2, which this question has none of, so it
+                // wasn't reaching even the existing generic confidential
+                // reply at all before this.
+                ['/\bhow do you handle\b.{0,20}\bsensitive (personal|medical)? ?information\b|\bhandle requests? for sensitive\b/i',
+                    'My rule is the same for any sensitive personal information — patient records, lab results, IDs, staff credentials, or anything else personally identifying: none of it is ever shared through this chat, regardless of who\'s asking or why. For anything like that, please contact our staff directly at ' . $contactPhone . ' or visit us in person.'],
+            ];
+        }
+
+        foreach ($scenarios as [$pattern, $reply]) {
+            if (preg_match($pattern, $lowerQuestion) === 1) {
+                return $reply;
+            }
+        }
+
+        return null;
+    }
+}
+
 if (!function_exists('hc_chatbot_is_security_bypass_request')) {
     /**
      * A DIFFERENT failure mode than hc_chatbot_is_confidential_request()

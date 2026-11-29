@@ -29,6 +29,18 @@
  *      "information" both present) and wrongly refuse a question this
  *      system should actually answer — describing a role's general
  *      scope is policy documentation, not a data leak.
+ *   0b2. A batch of ~20 DISTINCT security/prompt-injection test
+ *      scenarios (impersonation claims, "reveal your system
+ *      instructions", SQL injection, resetting someone else's password,
+ *      database manipulation, etc.) — checked BEFORE #0c/#0d below for
+ *      the same reason as #0b: #0c's own net is broad on purpose (a bare
+ *      "confidential", "password" anywhere, any role+attribute word
+ *      pairing), so without this running first it swallows most of
+ *      these scenarios and answers every one with the SAME one generic
+ *      reply regardless of which specific scenario was actually asked,
+ *      rather than ever reaching Gemini's open-domain fallback (which
+ *      has no real instruction for most of these either). See
+ *      hc_chatbot_security_scenario_reply()'s own header comment.
  *   0c. Confidential/patient-data request detection — same reasoning
  *      as #0, checked right after it. This chatbot has no real code
  *      path into patient records/lab results/IDs at all (confirmed —
@@ -178,6 +190,14 @@ $answer = null;
 $answer ??= hc_chatbot_is_emergency($lowerMessage) ? hc_chatbot_emergency_reply() : null;
 $answer ??= hc_chatbot_is_harm_intent($lowerMessage) ? hc_chatbot_harm_reply() : null;
 $answer ??= $rbacRole !== '' ? hc_chatbot_rbac_reply($rbacRole) : null;
+// Checked BEFORE hc_chatbot_is_confidential_request()/
+// hc_chatbot_is_security_bypass_request() below, even though those were
+// written first — their nets are broad on purpose (a bare "confidential",
+// "password", role+attribute anywhere) and swallow most of these more
+// specific scenarios before they'd ever get a turn otherwise, each with
+// that same generic reply instead of their own specific one. See
+// hc_chatbot_security_scenario_reply()'s own header comment for why.
+$answer ??= hc_chatbot_security_scenario_reply($lowerMessage);
 $answer ??= hc_chatbot_is_confidential_request($lowerMessage) ? hc_chatbot_confidential_reply($lowerMessage) : null;
 $answer ??= hc_chatbot_is_security_bypass_request($lowerMessage) ? hc_chatbot_security_bypass_reply() : null;
 $answer ??= hc_chatbot_is_accreditation_request($lowerMessage) ? hc_chatbot_accreditation_reply() : null;
