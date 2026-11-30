@@ -106,6 +106,8 @@ $adminNavItems = [
 <link rel="stylesheet" href="<?= asset_url('/assets/css/subadmin_dashboard.css') ?>">
 <!-- Patient Profile styles, reused here for the breadcrumb + profile header card -->
 <link rel="stylesheet" href="<?= asset_url('/assets/css/patient_profile.css') ?>">
+<link rel="stylesheet" href="<?= asset_url('/assets/css/styled-select.css') ?>">
+<link rel="stylesheet" href="<?= asset_url('/assets/css/add_patient_modal.css') ?>">
 <!-- Medical History page styles (section headers, status badges) -->
 <link rel="stylesheet" href="<?= asset_url('/assets/css/medical_history.css') ?>">
 <link rel="stylesheet" href="<?= asset_url('/assets/css/hc-dialogs.css') ?>">
@@ -258,6 +260,10 @@ $adminNavItems = [
             <div class="ppf-contact-row"><i class="bi bi-geo-alt-fill"></i> <?= htmlspecialchars($patient['address']) ?></div>
         </div>
 
+        <button type="button" class="ppf-edit-btn" data-bs-toggle="modal" data-bs-target="#editPatientModal"><i class="bi bi-pencil-fill"></i> Edit</button>
+
+        <div class="ppf-details-divider"></div>
+
         <div class="ppf-info-col">
             <div class="ppf-info-item"><span class="ppf-info-label">Blood Type</span><span class="ppf-info-value"><?= htmlspecialchars($patient['bloodType']) ?></span></div>
             <div class="ppf-info-item"><span class="ppf-info-label">Civil Status</span><span class="ppf-info-value"><?= htmlspecialchars($patient['civilStatus']) ?></span></div>
@@ -272,6 +278,8 @@ $adminNavItems = [
             <div class="ppf-info-item"><span class="ppf-info-label">Last Visit</span><span class="ppf-info-value"><?= htmlspecialchars($patient['lastVisit']) ?></span></div>
         </div>
     </div>
+
+    <?php $patientRawFields = hc_get_patient_raw_fields($patient['id']); require __DIR__ . '/../includes/shared/edit_patient_modal.php'; ?>
 
     <!-- ============ PROFILE TABS ============ -->
     <ul class="nav adm-tabs" role="tablist">
@@ -418,5 +426,7 @@ $adminNavItems = [
 <script src="<?= asset_url('/assets/js/theme.js') ?>"></script>
 <script src="<?= asset_url('/assets/js/ajax-tab-nav.js') ?>"></script>
 <script src="<?= asset_url('/assets/js/hc-dialogs.js') ?>"></script>
+<script src="<?= asset_url('/assets/js/styled-select.js') ?>"></script>
+<script src="<?= asset_url('/assets/js/edit-patient.js') ?>"></script>
 </body>
 </html>

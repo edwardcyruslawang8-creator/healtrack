@@ -97,6 +97,8 @@ $staffNavItems = [
 <link rel="stylesheet" href="<?= asset_url('/assets/css/medical_staff_dashboard.css') ?>">
 <!-- Patient Profile styles, reused here for the breadcrumb + profile header card -->
 <link rel="stylesheet" href="<?= asset_url('/assets/css/patient_profile.css') ?>">
+<link rel="stylesheet" href="<?= asset_url('/assets/css/styled-select.css') ?>">
+<link rel="stylesheet" href="<?= asset_url('/assets/css/add_patient_modal.css') ?>">
 <!-- Allergies page styles (summary cards, table, details panel) — shared verbatim with subadmin/allergies.php -->
 <link rel="stylesheet" href="<?= asset_url('/assets/css/allergies.css') ?>">
 <!-- View (eye) opens the allergy details in a modal — assets/js/allergy-details-modal.js -->
@@ -255,6 +257,10 @@ $staffNavItems = [
             <div class="ppf-contact-row"><i class="bi bi-geo-alt-fill"></i> <?= htmlspecialchars($patient['address']) ?></div>
         </div>
 
+        <button type="button" class="ppf-edit-btn" data-bs-toggle="modal" data-bs-target="#editPatientModal"><i class="bi bi-pencil-fill"></i> Edit</button>
+
+        <div class="ppf-details-divider"></div>
+
         <div class="ppf-info-col">
             <div class="ppf-info-item"><span class="ppf-info-label">Blood Type</span><span class="ppf-info-value"><?= htmlspecialchars($patient['bloodType']) ?></span></div>
             <div class="ppf-info-item"><span class="ppf-info-label">Civil Status</span><span class="ppf-info-value"><?= htmlspecialchars($patient['civilStatus']) ?></span></div>
@@ -269,6 +275,8 @@ $staffNavItems = [
             <div class="ppf-info-item"><span class="ppf-info-label">Last Visit</span><span class="ppf-info-value"><?= htmlspecialchars($patient['lastVisit']) ?></span></div>
         </div>
     </div>
+
+    <?php $patientRawFields = hc_get_patient_raw_fields($patient['id']); require __DIR__ . '/../includes/shared/edit_patient_modal.php'; ?>
 
     <!-- ============ PROFILE TABS ============
          "Documents" has no medical-staff page yet, so it stays an inert
@@ -547,5 +555,7 @@ $staffNavItems = [
 <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
 <script src="<?= asset_url('/assets/js/hc-datepicker.js') ?>"></script>
 <script src="<?= asset_url('/assets/js/allergy-details-modal.js') ?>"></script>
+<script src="<?= asset_url('/assets/js/styled-select.js') ?>"></script>
+<script src="<?= asset_url('/assets/js/edit-patient.js') ?>"></script>
 </body>
 </html>
