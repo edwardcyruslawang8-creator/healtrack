@@ -43,6 +43,11 @@ storage/inventory_backups/
 # docs — same PII reasoning as the storage/ dirs above.
 storage/lab_result_pdf_backfill_backups/
 
+# --- Full collection snapshots written by
+# scripts/capstone-dataset/00-backup.php before the gap-fill dataset
+# scripts run — same PII reasoning as the storage/ dirs above.
+storage/capstone_dataset_backups/
+
 # --- Local Claude Code tool state (session scratch, local permissions) —
 # not part of the application.
 .claude/
