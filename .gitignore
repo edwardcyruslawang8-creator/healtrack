@@ -53,6 +53,12 @@ storage/capstone_dataset_backups/
 # verified external healthcare facilities.
 storage/facility_gis_backups/
 
+# --- Full patients + medical-history-collection snapshots written by
+# scripts/patient-profile-completeness/00-backup.php before it backfills
+# gaps across every patient (not just the capstone ones) — same PII
+# reasoning as the storage/ dirs above.
+storage/patient_completeness_backups/
+
 # --- Local Claude Code tool state (session scratch, local permissions) —
 # not part of the application.
 .claude/
