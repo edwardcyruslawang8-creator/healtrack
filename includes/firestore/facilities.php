@@ -21,8 +21,9 @@ require_once __DIR__ . '/../../config/firebase.php'; // $firestore
 
 if (!function_exists('hc_get_all_facilities_summary')) {
     /**
-     * id/name/lat/lng/isIntegrated for every real, ACTIVE facility doc
-     * that has a real pinned location — feeds includes/public/gis-data.php's
+     * id/name/lat/lng/isIntegrated (+ the verified-research metadata
+     * fields below) for every real, ACTIVE facility doc that has a real
+     * pinned location — feeds includes/public/gis-data.php's
      * $facilityMarkers (-> window.GIS_FACILITIES on admin/gis_mapping.php,
      * patient/gis.php, AND index.php's homepage preview). A facility
      * added before this feature existed (no lat/lng on its doc yet —
@@ -34,7 +35,16 @@ if (!function_exists('hc_get_all_facilities_summary')) {
      * — deliberately, so the admin can take a facility off the map
      * (e.g. closed for renovation) without deleting it.
      *
-     * @return array<int, array{id: string, name: string, lat: float, lng: float, isIntegrated: bool}>
+     * classification/ownership/barangay/services/contact/
+     * operatingHours/accessRestrictions/verificationStatus/sourceUrl
+     * come from scripts/facility-gis-research/01-add-verified-facilities.php
+     * (see that directory's DATA_SOURCES.md for how each was verified)
+     * — null/absent on any facility that script hasn't touched.
+     * isExternal defaults to true for any facility not explicitly
+     * marked otherwise (only North Super Health Center is the primary,
+     * non-external facility).
+     *
+     * @return array<int, array{id: string, name: string, lat: float, lng: float, isIntegrated: bool, isExternal: bool, classification: ?string, ownership: ?string, barangay: ?string, services: ?string, contact: ?string, operatingHours: ?string, accessRestrictions: ?string, verificationStatus: ?string, sourceUrl: ?string}>
      */
     function hc_get_all_facilities_summary(): array
     {
@@ -52,6 +62,17 @@ if (!function_exists('hc_get_all_facilities_summary')) {
                 'lat' => (float) $f['lat'],
                 'lng' => (float) $f['lng'],
                 'isIntegrated' => !empty($f['isIntegrated']),
+                'isExternal' => $f['isExternal'] ?? true,
+                'classification' => $f['classification'] ?? null,
+                'ownership' => $f['ownership'] ?? null,
+                'barangay' => $f['barangay'] ?? null,
+                'location' => $f['location'] ?? null,
+                'services' => $f['services'] ?? null,
+                'contact' => $f['contact'] ?? null,
+                'operatingHours' => $f['operatingHours'] ?? null,
+                'accessRestrictions' => $f['accessRestrictions'] ?? null,
+                'verificationStatus' => $f['verificationStatus'] ?? null,
+                'sourceUrl' => $f['sourceUrl'] ?? null,
             ];
         }
 

@@ -48,6 +48,11 @@ storage/lab_result_pdf_backfill_backups/
 # scripts run — same PII reasoning as the storage/ dirs above.
 storage/capstone_dataset_backups/
 
+# --- Facilities collection snapshot written by
+# scripts/facility-gis-research/00-backup.php before it writes
+# verified external healthcare facilities.
+storage/facility_gis_backups/
+
 # --- Local Claude Code tool state (session scratch, local permissions) —
 # not part of the application.
 .claude/

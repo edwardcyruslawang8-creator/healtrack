@@ -277,20 +277,90 @@ document.addEventListener('DOMContentLoaded', function () {
     // waiting on the barangay GeoJSON fetch below) since none of them
     // depend on that data at all, and should always be visible even if
     // that fetch is slow or fails.
+    //
+    // North Super Health Center (the only facility with isExternal:
+    // false — see includes/firestore/facilities.php) keeps the
+    // original solid-maroon marker + permanent label, since it's this
+    // system's own primary facility. Every other, real-world-verified
+    // facility (scripts/facility-gis-research/, see that folder's
+    // DATA_SOURCES.md for how each was verified — never a guessed or
+    // barangay-centroid coordinate) gets a visually distinct
+    // white/maroon-outline marker, name on hover only (not permanent —
+    // plain text labels for every facility would clutter the map now
+    // that there's more than one), and a richer popup built from its
+    // own real classification/address/contact/access-restriction
+    // fields — never fabricated ones.
     // ---------------------------------------------------------------
-    const facilityIcon = L.divIcon({
-        className: '',
-        html: '<div class="facility-marker"><i class="bi bi-hospital-fill"></i></div>',
-        iconSize: [30, 30],
-        iconAnchor: [15, 15],
-    });
+    function hcIsPrimaryFacility(facility) {
+        return facility.isExternal === false || facility.id === 'north-super-health-center';
+    }
+    // Different icon per real classification (never a different COLOR
+    // per classification — color only ever distinguishes primary vs.
+    // external, per this map's maroon-and-white theme).
+    function hcFacilityIconClass(classification) {
+        const c = (classification || '').toLowerCase();
+        if (c.indexOf('super health center') !== -1) return 'bi-hospital-fill';
+        if (c.indexOf('district health center') !== -1) return 'bi-clipboard2-pulse-fill';
+        if (c.indexOf('hospital') !== -1) return 'bi-building';
+        if (c.indexOf('barangay health station') !== -1) return 'bi-house-heart-fill';
+        if (c.indexOf('animal bite') !== -1 || c.indexOf('social hygiene') !== -1 || c.indexOf('hiv') !== -1) return 'bi-shield-plus';
+        if (c.indexOf('dialysis') !== -1) return 'bi-droplet-fill';
+        if (c.indexOf('tb-dots') !== -1 || c.indexOf('tuberculosis') !== -1) return 'bi-lungs-fill';
+        return 'bi-building';
+    }
+    function hcFacilityDivIcon(facility) {
+        const isPrimary = hcIsPrimaryFacility(facility);
+        const iconClass = isPrimary ? 'bi-hospital-fill' : hcFacilityIconClass(facility.classification);
+        const size = isPrimary ? 30 : 26;
+        return L.divIcon({
+            className: '',
+            html: '<div class="facility-marker' + (isPrimary ? '' : ' external') + '"><i class="bi ' + iconClass + '"></i></div>',
+            iconSize: [size, size],
+            iconAnchor: [size / 2, size / 2],
+        });
+    }
+    // Plain-text escape — these fields are admin/research-sourced, not
+    // raw user input, but every popup field still goes through this
+    // before reaching innerHTML.
+    function hcEsc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    function hcFacilityPopupHtml(facility) {
+        const isPrimary = hcIsPrimaryFacility(facility);
+        const rows = [];
+        rows.push('<div class="fp-header"><i class="bi ' + (isPrimary ? 'bi-hospital-fill' : hcFacilityIconClass(facility.classification)) + '"></i> <strong>' + hcEsc(facility.name) + '</strong></div>');
+        if (!isPrimary) {
+            rows.push('<span class="fp-badge">External Healthcare Facility</span>');
+        }
+        if (facility.classification) rows.push('<div class="fp-row"><span class="fp-label">Classification</span>' + hcEsc(facility.classification) + '</div>');
+        if (facility.location) {
+            rows.push('<div class="fp-row"><span class="fp-label">Address</span>' + hcEsc(facility.location) + '</div>');
+        } else if (facility.barangay) {
+            rows.push('<div class="fp-row"><span class="fp-label">Barangay</span>' + hcEsc(facility.barangay) + '</div>');
+        }
+        if (facility.services) rows.push('<div class="fp-row"><span class="fp-label">Services</span>' + hcEsc(facility.services) + '</div>');
+        if (facility.contact) rows.push('<div class="fp-row"><span class="fp-label">Contact</span>' + hcEsc(facility.contact) + '</div>');
+        if (facility.operatingHours) rows.push('<div class="fp-row"><span class="fp-label">Hours</span>' + hcEsc(facility.operatingHours) + '</div>');
+        if (facility.accessRestrictions) rows.push('<div class="fp-restriction"><i class="bi bi-exclamation-triangle-fill"></i> ' + hcEsc(facility.accessRestrictions) + '</div>');
+        if (!isPrimary && facility.verificationStatus === 'unverified') {
+            rows.push('<div class="fp-row fp-muted">Classification/details not independently verified.</div>');
+        }
+        if (isPrimary) {
+            rows.push('<div class="fp-row fp-muted">Serving 11 covered barangays across Lipa City.</div>');
+        }
+        rows.push('<a class="fp-view-link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + facility.lat + ',' + facility.lng + '">View Location <i class="bi bi-box-arrow-up-right"></i></a>');
+        return '<div class="facility-popup">' + rows.join('') + '</div>';
+    }
     const facilityMarkers = FACILITIES.map(function (facility) {
-        const marker = L.marker([facility.lat, facility.lng], { icon: facilityIcon, zIndexOffset: 1000 }).addTo(map);
+        const isPrimary = hcIsPrimaryFacility(facility);
+        const marker = L.marker([facility.lat, facility.lng], { icon: hcFacilityDivIcon(facility), zIndexOffset: 1000 }).addTo(map);
         marker.bindTooltip(
-            '<div class="bl-name">' + facility.name + '</div>',
-            { permanent: true, direction: 'top', offset: [0, -12], className: 'facility-label-tooltip' }
+            '<div class="bl-name">' + hcEsc(facility.name) + '</div>',
+            { permanent: isPrimary, direction: 'top', offset: [0, -12], className: 'facility-label-tooltip' }
         );
-        marker.bindPopup('<strong>' + facility.name + '</strong><br>Serving 11 covered barangays across Lipa City.');
+        marker.bindPopup(hcFacilityPopupHtml(facility));
         return marker;
     });
 
@@ -715,6 +785,22 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
+            // Facility names checked first — they're real, distinctive
+            // names (no 11-item ambiguity the way short barangay names
+            // can have), so a facility match always wins over a weaker
+            // barangay guess. Falls through to the existing barangay
+            // search untouched if nothing real-world matches.
+            const facilityNames = FACILITIES.map(function (f) { return f.name; });
+            const facilityMatch = hcFuzzyFindBarangay(query, facilityNames);
+            if (facilityMatch) {
+                const idx = facilityNames.indexOf(facilityMatch);
+                const facility = FACILITIES[idx];
+                const marker = facilityMarkers[idx];
+                map.setView([facility.lat, facility.lng], Math.max(map.getZoom(), 16));
+                marker.openPopup();
+                return;
+            }
+
             if (Object.keys(barangayLayers).length === 0) {
                 // Map data hasn't finished loading yet — a real "no match"
                 // would be misleading here.
@@ -726,7 +812,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (match) {
                 hcHighlightBarangay(match);
             } else {
-                if (gisSearchFeedback) gisSearchFeedback.textContent = 'No matching barangay found for "' + query + '".';
+                if (gisSearchFeedback) gisSearchFeedback.textContent = 'No matching barangay or healthcare facility found for "' + query + '".';
                 if (gisSearchFieldBox) gisSearchFieldBox.classList.add('no-match');
             }
         });

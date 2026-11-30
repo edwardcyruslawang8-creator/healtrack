@@ -216,7 +216,7 @@ $adminNavItems = [
             <div class="gis-search-row">
                 <div class="gis-search-field">
                     <i class="bi bi-search"></i>
-                    <input type="text" id="gisSearchInput" name="location" placeholder="Search barangay or location" value="<?= htmlspecialchars($_GET['location'] ?? '') ?>">
+                    <input type="text" id="gisSearchInput" name="location" placeholder="Search barangay, location, or healthcare facility" value="<?= htmlspecialchars($_GET['location'] ?? '') ?>">
                 </div>
                 <button type="submit" class="btn-gis-search">Search</button>
             </div>
@@ -418,6 +418,8 @@ $adminNavItems = [
                         <div class="legend-row"><span class="dot" style="background:#F2A7A3"></span> Low (1&ndash;25)</div>
                         <div class="legend-row"><span class="dot dot-empty"></span> No Cases (0)</div>
                         <div class="legend-row"><span class="legend-line"></span> Barangay boundary (North District)</div>
+                        <div class="legend-row facility-legend-row"><span class="facility-marker legend-marker"><i class="bi bi-hospital-fill"></i></span> North Super Health Center</div>
+                        <div class="legend-row facility-legend-row"><span class="facility-marker external legend-marker"><i class="bi bi-building"></i></span> External healthcare facility</div>
                     </div>
                 </div>
 
@@ -437,6 +439,15 @@ $adminNavItems = [
                         <div class="legend-group-title">Map Boundaries</div>
                         <div class="legend-group-items">
                             <span class="legend-item"><span class="legend-line"></span> Barangay boundary <span class="range">(North District, PSA/NAMRIA)</span></span>
+                        </div>
+                    </div>
+                    <div class="legend-group">
+                        <div class="legend-group-title">Healthcare Facilities</div>
+                        <div class="legend-group-items">
+                            <span class="legend-item"><span class="facility-marker legend-marker"><i class="bi bi-hospital-fill"></i></span> North Super Health Center <span class="range">(primary)</span></span>
+                            <span class="legend-item"><span class="facility-marker external legend-marker"><i class="bi bi-building"></i></span> Government Hospital</span>
+                            <span class="legend-item"><span class="facility-marker external legend-marker"><i class="bi bi-house-heart-fill"></i></span> Barangay Health Station</span>
+                            <span class="legend-item"><span class="facility-marker external legend-marker"><i class="bi bi-shield-plus"></i></span> Animal Bite / Social Hygiene</span>
                         </div>
                     </div>
                 </div>
