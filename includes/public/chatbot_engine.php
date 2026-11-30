@@ -70,6 +70,122 @@ if (!function_exists('hc_chatbot_hours_sentence')) {
     }
 }
 
+if (!function_exists('hc_chatbot_weekdays_in_label')) {
+    /**
+     * @internal Real weekday numbers (1=Monday..7=Sunday, date('N')'s own
+     * numbering) a subadmin-edited operatingHours row's free-text label
+     * actually covers — "Monday - Friday" (a range), "Saturday" (one
+     * day), "Sunday & Holidays" (one day name plus non-computable text:
+     * this app has no real public-holiday calendar of its own, so a
+     * "& Holidays" row only ever matches on the literal weekday it also
+     * names, never on an actual holiday date). Returns [] for a label
+     * with no recognizable day name at all, rather than guessing.
+     */
+    function hc_chatbot_weekdays_in_label(string $label): array
+    {
+        $names = ['Monday' => 1, 'Tuesday' => 2, 'Wednesday' => 3, 'Thursday' => 4, 'Friday' => 5, 'Saturday' => 6, 'Sunday' => 7];
+        $alt = implode('|', array_keys($names));
+        if (preg_match('/(' . $alt . ')\s*(?:-|to)\s*(' . $alt . ')/i', $label, $m) === 1) {
+            $start = $names[ucfirst(strtolower($m[1]))];
+            $end = $names[ucfirst(strtolower($m[2]))];
+            $days = [];
+            for ($d = $start; $d !== $end; $d = $d % 7 + 1) {
+                $days[] = $d;
+            }
+            $days[] = $end;
+
+            return $days;
+        }
+        $days = [];
+        foreach ($names as $name => $num) {
+            if (stripos($label, $name) !== false) {
+                $days[] = $num;
+            }
+        }
+
+        return $days;
+    }
+}
+
+if (!function_exists('hc_chatbot_parse_hours_range')) {
+    /** @internal "8:00 AM - 5:00 PM" -> [480, 1020] (minutes since midnight); null for "Closed" or anything else unparseable. */
+    function hc_chatbot_parse_hours_range(string $hours): ?array
+    {
+        if (preg_match('/(\d{1,2}):(\d{2})\s*(AM|PM)\s*-\s*(\d{1,2}):(\d{2})\s*(AM|PM)/i', $hours, $m) !== 1) {
+            return null;
+        }
+        $toMinutes = fn (string $h, string $min, string $ap) => ((int) $h % 12 + (strcasecmp($ap, 'PM') === 0 ? 12 : 0)) * 60 + (int) $min;
+
+        return [$toMinutes($m[1], $m[2], $m[3]), $toMinutes($m[4], $m[5], $m[6])];
+    }
+}
+
+if (!function_exists('hc_chatbot_open_now_status')) {
+    /**
+     * Real "are we open right this minute" check against the actual
+     * operatingHours settings and the server's current Asia/Manila time
+     * (config/firebase.php sets this app's timezone) — never a
+     * hardcoded assumption about what day/time it is. Returns null if
+     * today's row (if any) has unparseable hours text, so the caller
+     * can fall back to just stating the schedule rather than asserting
+     * a status it can't actually back up.
+     *
+     * @return array{isOpen: bool, todayLabel: ?string, todayHours: ?string}|null
+     */
+    function hc_chatbot_open_now_status(array $operatingHours): ?array
+    {
+        $nowDow = (int) date('N');
+        $nowMinutes = (int) date('G') * 60 + (int) date('i');
+
+        foreach ($operatingHours as $row) {
+            $label = (string) ($row['label'] ?? '');
+            $hours = (string) ($row['hours'] ?? '');
+            if (!in_array($nowDow, hc_chatbot_weekdays_in_label($label), true)) {
+                continue;
+            }
+            if (strcasecmp(trim($hours), 'closed') === 0) {
+                return ['isOpen' => false, 'todayLabel' => $label, 'todayHours' => $hours];
+            }
+            $range = hc_chatbot_parse_hours_range($hours);
+            if ($range === null) {
+                return null;
+            }
+            [$start, $end] = $range;
+
+            return ['isOpen' => $nowMinutes >= $start && $nowMinutes < $end, 'todayLabel' => $label, 'todayHours' => $hours];
+        }
+
+        // No row's label names today at all (e.g. a subadmin removed the
+        // Sunday row entirely rather than marking it Closed) — honestly
+        // unscheduled, not the same as a confirmed closed day.
+        return null;
+    }
+}
+
+if (!function_exists('hc_chatbot_hours_reply')) {
+    /**
+     * The detailed version hc_chatbot_contact_reply() hands back for
+     * any "hours/open/close(d)" question — leads with a direct
+     * yes/no on whether we're open RIGHT NOW (hc_chatbot_open_now_status()),
+     * then the full weekly schedule, so "are you open now?" and "what
+     * are your hours?" both get a real, complete answer instead of
+     * just the static weekly list on its own.
+     */
+    function hc_chatbot_hours_reply(array $operatingHours): string
+    {
+        $schedule = hc_chatbot_hours_sentence($operatingHours);
+        $status = hc_chatbot_open_now_status($operatingHours);
+        if ($status === null) {
+            return $schedule;
+        }
+        if ($status['isOpen']) {
+            return 'Yes, we\'re currently open — today\'s hours (' . $status['todayLabel'] . ') are ' . $status['todayHours'] . '. ' . $schedule;
+        }
+
+        return 'No, we\'re currently closed' . ($status['todayHours'] !== null && strcasecmp($status['todayHours'], 'closed') !== 0 ? ' right now (today\'s hours are ' . $status['todayHours'] . ')' : ' today') . '. ' . $schedule;
+    }
+}
+
 if (!function_exists('hc_chatbot_bullet_list')) {
     /**
      * Formats a lead-in sentence + a real list of items as one
@@ -1061,12 +1177,12 @@ if (!function_exists('hc_chatbot_contact_reply')) {
             return 'We\'re located at ' . $c['contactAddress'] . '.';
         }
         if (preg_match('/\b(hours?|open|close[ds]?)\b/i', $lowerQuestion) === 1) {
-            return hc_chatbot_hours_sentence($c['operatingHours']);
+            return hc_chatbot_hours_reply($c['operatingHours']);
         }
 
         // Generic "how can I contact you?" with no specific channel
         // named — the only case that still gets the full bundle.
-        return hc_chatbot_hours_sentence($c['operatingHours']) . ' Reach us at ' . $c['contactPhone'] . ' or ' . $c['contactEmail'] . ', or visit us at ' . $c['contactAddress'] . '.';
+        return hc_chatbot_hours_reply($c['operatingHours']) . ' Reach us at ' . $c['contactPhone'] . ' or ' . $c['contactEmail'] . ', or visit us at ' . $c['contactAddress'] . '.';
     }
 }
 
