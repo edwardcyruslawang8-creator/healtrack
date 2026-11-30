@@ -22,15 +22,12 @@
  *     its own <html>/<head>/toolbar/auto-print script (a live, browser-
  *     only view — never saved anywhere).
  *   - hc_build_lab_result_report_html() — the full, standalone document
- *     (its own <html>/<head>, no toolbar/print script) stored as a
- *     completed test's real "Attached File" by
- *     includes/shared/lab_result_attachment.php right after a medical
- *     technologist completes a test, and streamed back by
- *     api/download-lab-result-attachment.php. No PDF/image-generation
- *     library is available on this server (no GD/Imagick, nothing in
- *     vendor/), so this is deliberately an HTML file rather than a
- *     rendered image/PDF — openable and printable (Ctrl+P) directly in
- *     a browser.
+ *     (its own <html>/<head>, no toolbar/print script) rendered to a
+ *     real PDF by includes/shared/lab_result_attachment.php's
+ *     hc_render_lab_result_report_pdf() (vendor/dompdf/dompdf — pure-
+ *     PHP, no GD/Imagick needed for this text/table template) right
+ *     after a medical technologist completes a test, and streamed back
+ *     by api/download-lab-result-attachment.php.
  * =====================================================================
  */
 
