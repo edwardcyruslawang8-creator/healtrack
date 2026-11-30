@@ -33,7 +33,7 @@ $collections = [
     'patients', 'consultations', 'medications', 'medication_history',
     'medical_records', 'lab_results', 'xray_results', 'vaccination_records',
     'medicine_batches', 'stock_requests', 'pharmacy_orders', 'audit_logs',
-    'patient_documents', 'users',
+    'patient_documents', 'users', 'allergies', 'medical_conditions',
 ];
 
 $plan = [];

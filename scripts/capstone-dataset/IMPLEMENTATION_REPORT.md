@@ -33,22 +33,25 @@ without touching the pre-existing data.
 | 2 pre-existing in-window x-ray attachments missing their file | Regenerated both as real PDFs from the docs' own stored findings/impression |
 | Disease registry gating for public GIS | Already satisfied by all 16 existing entries (`classified`/`gisEligible`/`publicVisibility`) — no change needed |
 
-## 3. Record counts added
+## 3. Record counts added (final, after §8b/§8c's follow-up passes)
 
-- **Patients:** 41 new (mostly Oct/Nov registrations; existing 1,516 reused for returning-visit continuity)
-- **Consultations:** 170 completed (Nov) + 12 `pending`/scheduled (Dec 1) = 182
-- **Medications / medical_records:** 170 each
-- **Lab results:** 53, all with real rendered PDF attachments (0 missing)
-- **X-ray results:** 25, all with real rendered PDF radiology-report attachments (0 missing), plus 2 pre-existing broken ones fixed
-- **Vaccination records:** 95
+- **Patients:** 41 new (all November registrations; existing 1,516 reused for returning-visit continuity)
+- **Consultations:** 222 total — 170 initial (Nov) + 22 follow-up (Nov) + 18 follow-up `pending`/scheduled (Dec 1) + 12 chronic-cohort `pending`/scheduled (Dec 1)
+- **Medications / medical_records / pharmacy_orders:** 192 each (170 initial + 22 follow-up)
+- **Lab results:** 58, all with real rendered PDF attachments (0 missing)
+- **X-ray results:** 29, all with real rendered PDF radiology-report attachments (0 missing), plus 2 pre-existing broken ones fixed
+- **Vaccination records:** 129 (95 November top-up + 34 on the 41 new patients)
+- **Allergies:** 6 (on the 41 new patients)
+- **Medical conditions:** 46 (6 on new patients, 40 backfilled onto pre-existing chronic-cohort patients)
 - **Stock requests:** 28 (15 approved, 6 pending, 7 rejected); **15 real restocks** completed
-- **Audit logs:** 459, attributed across the real/added staff roster (never concentrated on one account)
+- **Audit logs:** 753, attributed across the real/added staff roster (never concentrated on one account)
 - **Users (staff):** +4 at North Super Health Center
 
-Diagnosis mix for the new November consultations: 33 hypertension,
-26 diabetes, 25 dengue (probable), 23 lumbar strain, 16 AGE, 13
-tension headache, 13 URTI, 12 dermatitis, 7 ILI, 2 pneumonia —
-weighted per-day so dengue tapers across November and
+Diagnosis mix for the initial 170 November consultations (§8c's 40
+follow-up visits add more of the same catalog on top, not shown here):
+33 hypertension, 26 diabetes, 25 dengue (probable), 23 lumbar strain,
+16 AGE, 13 tension headache, 13 URTI, 12 dermatitis, 7 ILI, 2
+pneumonia — weighted per-day so dengue tapers across November and
 respiratory/ILI rises, per `DATA_SOURCES.md`'s seasonal grounding.
 
 ## 4. Scenarios demonstrated
@@ -154,11 +157,47 @@ script itself, then re-verified on two real profiles (a pre-existing
 chronic patient and a new one) that "Active Medical Conditions" now
 correctly shows the condition.
 
+## 8c. Follow-up visit backfill (`07-patient-followups.php`)
+
+Further user review (clicking into individual new patients) found
+every single one of the 41 new patients had exactly **1** consultation
+ever — vs. the real system's own average of 2.75 per patient (75.5% of
+the pre-existing 1,516 patients have more than one). All 41 landing on
+exactly 1 was a structural artifact (each was created with exactly one
+visit and never revisited), not real variation, and read as
+noticeably "thinner" than the rest of the patient roster when browsed.
+
+`07-patient-followups.php` added a second (and for a few, third) visit
+to 34/41 (83%) of the new patients — close to the real 75.5% rate,
+deliberately not 100% so some patients stay realistically single-visit.
+Each follow-up reuses the exact same diagnosis catalog, staff rosters,
+and real business-logic functions (FEFO stock decrement, real lab/
+x-ray PDF attachments) `03-november-activity.php` used: 50% chance of
+the same complaint recurring (80% for the 6 patients whose first visit
+was already hypertension/diabetes — a maintenance recheck, not a new
+complaint), else a different acute complaint from the same catalog.
+Follow-ups that would fall after November 30 become a `status: pending`
+December 1 visit instead (same convention already used for the chronic
+cohort's tail), rather than being silently dropped. Result: 22 new
+completed consultations + 18 pending Dec-1 ones (40 total), plus their
+matching medications (22), lab results (5) and x-ray results (4), all
+with real PDF attachments, re-synced to production via the same SFTP
+process as before. Consultation-count distribution for the 41 patients
+is now 7 with 1 visit, 28 with 2, and 6 with 3 — re-ran
+`11-validate.php` afterward: 0 issues.
+
 ## 9. Removal
 
 `scripts/capstone-dataset/99-remove.php --apply` deletes every
-document tagged `dataSource: 'capstone-2026'` (1,635 documents across
-14 collections, confirmed by dry-run) and the matching on-disk lab/
-x-ray files, cleanly withdrawing the whole added dataset without
+document tagged `dataSource: 'capstone-2026'` (**1,979** documents
+across 16 collections, confirmed by dry-run) and the matching on-disk
+lab/x-ray files, cleanly withdrawing the whole added dataset without
 touching the pre-existing 2016–Aug 2026 data. **Not run** — the
 dataset is currently live and intact.
+
+**Correction made during this pass**: the script's own collection
+list was missing `allergies` and `medical_conditions` — added by
+§8b's gap-backfill after `99-remove.php` was first written, and never
+added to its deletion list. Fixed; re-running the dry-run now reports
+all 16 collections (1,979 docs) instead of silently leaving 52
+tagged-but-unlisted documents behind on a future cleanup.
