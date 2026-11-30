@@ -22,9 +22,13 @@
  * animate reply, restore history, the Contact modal's Email Us button).
  *
  * Any element anywhere on the site can open this panel without linking
- * to a page that no longer exists — just add data-open-chatbot (see
- * e.g. patient/announcements.php's "Report a Concern" button) and
+ * to a page that no longer exists — just add data-open-chatbot and
  * assets/js/chatbot-widget.js's delegated click listener handles it.
+ * (patient/announcements.php's "Report a Concern" button used to be
+ * wired this way, opening the general chat panel — a mismatch, since
+ * "Report a Concern" means the Contact modal below, not a Q&A chat. It
+ * now triggers #contactModal directly via Bootstrap's own
+ * data-bs-toggle, same as the phone icon above.)
  * =====================================================================
  */
 

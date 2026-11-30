@@ -141,7 +141,7 @@ require_once __DIR__ . '/../includes/shared/sidebar.php';
             <div class="ann-report-card">
                 <h4>Need to Report an Issue?</h4>
                 <p>Notify us about any concerns or information that requires attention.</p>
-                <button type="button" class="ann-report-btn" data-open-chatbot>
+                <button type="button" class="ann-report-btn" data-bs-toggle="modal" data-bs-target="#contactModal">
                     <span><i class="bi bi-flag-fill"></i> Report a Concern</span>
                     <i class="bi bi-chevron-right"></i>
                 </button>
