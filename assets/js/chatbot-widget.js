@@ -372,21 +372,65 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     /* ---------- "Contact NSHC Directly" modal: Email Us button ----------
-       Opens the visitor's own email client (mailto:), prefilled with
-       whatever they typed in the textarea. ---------- */
+       Real server-side send (api/submit-contact-report.php) straight to
+       the office's own email via SMTP — not a mailto: link, which did
+       nothing on a device with no email app configured and never
+       actually confirmed the office received anything. ---------- */
     const emailUsBtn = document.getElementById('emailUsBtn');
+    const emailUsBtnLabel = document.getElementById('emailUsBtnLabel');
     const contactMessageBox = document.getElementById('contactMessage');
+    const contactReplyEmailBox = document.getElementById('contactReplyEmail');
+    const contactReportStatus = document.getElementById('contactReportStatus');
+
+    function showContactReportStatus(text, isError) {
+        if (!contactReportStatus) return;
+        contactReportStatus.textContent = text;
+        contactReportStatus.classList.remove('d-none', 'is-error', 'is-success');
+        contactReportStatus.classList.add(isError ? 'is-error' : 'is-success');
+    }
 
     if (emailUsBtn) {
         emailUsBtn.addEventListener('click', function () {
-            // Real office email (includes/shared/homepage_settings.php),
-            // rendered into data-office-email server-side — never a
-            // hardcoded address here that could drift out of sync.
-            const officeEmail = emailUsBtn.dataset.officeEmail || '';
             const message = contactMessageBox ? contactMessageBox.value.trim() : '';
-            const subject = encodeURIComponent('Message from NSHC Assistant');
-            const body = encodeURIComponent(message || 'Hello NSHC team,\n\n');
-            window.location.href = 'mailto:' + officeEmail + '?subject=' + subject + '&body=' + body;
+            const replyEmail = contactReplyEmailBox ? contactReplyEmailBox.value.trim() : '';
+
+            if (!message) {
+                showContactReportStatus('Please type your message before sending.', true);
+                if (contactMessageBox) contactMessageBox.focus();
+                return;
+            }
+
+            emailUsBtn.disabled = true;
+            if (emailUsBtnLabel) emailUsBtnLabel.textContent = 'Sending...';
+            if (contactReportStatus) contactReportStatus.classList.add('d-none');
+
+            fetch(BASE_URL + '/api/submit-contact-report.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: message, replyEmail: replyEmail }),
+            })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    if (data.success) {
+                        showContactReportStatus(
+                            data.delivered
+                                ? 'Sent! Our office has received your message.'
+                                : 'Your message was saved, but we couldn\'t confirm email delivery — please also call us using the number above.',
+                            !data.delivered
+                        );
+                        if (contactMessageBox) contactMessageBox.value = '';
+                        if (contactReplyEmailBox) contactReplyEmailBox.value = '';
+                    } else {
+                        showContactReportStatus(data.error || 'Something went wrong — please try again or call us.', true);
+                    }
+                })
+                .catch(function () {
+                    showContactReportStatus('Could not reach the server — please check your connection and try again, or call us.', true);
+                })
+                .finally(function () {
+                    emailUsBtn.disabled = false;
+                    if (emailUsBtnLabel) emailUsBtnLabel.textContent = 'Email Us';
+                });
         });
     }
 

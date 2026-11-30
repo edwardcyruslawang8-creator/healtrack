@@ -162,20 +162,20 @@ $hcWidgetContact = hc_get_homepage_settings();
             </div>
             <div class="modal-body">
                 <p class="contact-modal-phone"><i class="bi bi-telephone-fill"></i> <?= htmlspecialchars($hcWidgetContact['contactPhone']) ?></p>
-                <p class="contact-modal-hint">Or write your message below and we'll open it in your email app, addressed to our office.</p>
-                <div class="mb-0">
+                <p class="contact-modal-hint">Or write your message below — it's sent straight to our office email, no need to open your own email app.</p>
+                <div class="mb-3">
                     <label for="contactMessage" class="form-label">Your message</label>
                     <textarea class="form-control" id="contactMessage" rows="5" placeholder="Type your concern or message here..."></textarea>
                 </div>
+                <div class="mb-0">
+                    <label for="contactReplyEmail" class="form-label">Your email <span class="text-muted fw-normal">(optional, if you'd like a reply)</span></label>
+                    <input type="email" class="form-control" id="contactReplyEmail" placeholder="you@example.com">
+                </div>
+                <div id="contactReportStatus" class="contact-report-status d-none"></div>
             </div>
             <div class="modal-footer">
-                <!-- Real office email (includes/shared/homepage_settings.php),
-                     never hardcoded — assets/js/chatbot-widget.js reads it
-                     from this attribute instead of its own copy, so the
-                     mailto: link can't drift out of sync with what a
-                     sub-admin has actually set. -->
-                <button type="button" class="btn-email-us" id="emailUsBtn" data-office-email="<?= htmlspecialchars($hcWidgetContact['contactEmail']) ?>">
-                    <i class="bi bi-envelope-fill"></i> Email Us
+                <button type="button" class="btn-email-us" id="emailUsBtn">
+                    <i class="bi bi-envelope-fill"></i> <span id="emailUsBtnLabel">Email Us</span>
                 </button>
             </div>
         </div>

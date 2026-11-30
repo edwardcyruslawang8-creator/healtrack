@@ -374,3 +374,10 @@
   transition: background .15s ease;
 }
 .btn-email-us:hover{ background: var(--maroon-dark); color: #fff; }
+.btn-email-us:disabled{ opacity: .7; cursor: default; }
+
+.contact-report-status{
+  margin-top: 14px; padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.5;
+}
+.contact-report-status.is-success{ background: #E6F4EA; color: #1E7A34; }
+.contact-report-status.is-error{ background: #FCE8E6; color: #B3261E; }
