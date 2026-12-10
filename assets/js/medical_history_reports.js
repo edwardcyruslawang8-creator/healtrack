@@ -110,6 +110,8 @@ function initReportPageCharts() {
                 responsive: true,
                 maintainAspectRatio: false,
                 layout: rich ? { padding: { right: 8 } } : {},
+                // Hover/click anywhere on a row, so even a 1-patient bar is easy to hit.
+                interaction: rich ? { mode: 'y', intersect: false } : undefined,
                 onClick: key === 'family' ? function (evt, elements) {
                     if (elements.length) openFamilyBreakdown(elements[0].index);
                 } : undefined,
