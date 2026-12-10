@@ -913,3 +913,14 @@
 .info-card-header.seasonal-header{ flex-wrap: wrap; }
 .seasonal-header .seasonal-selects{ flex: 1 1 100%; justify-content: flex-start; }
 .seasonal-header .seasonal-selects .mini-select-wrap:first-child{ flex: 1 1 auto; max-width: none; }
+/* The shared .mini-select caps at 190px — here the disease dropdown
+   stretches to fill its row, so the button must too (otherwise the
+   chevron floats in the empty space past it and the name truncates). */
+.seasonal-header .mini-select{ max-width: none; width: 100%; user-select: none; }
+.seasonal-header .seasonal-selects .mini-select-wrap:first-child{ min-width: 0; }
+.seasonal-header .seasonal-selects .mini-select-wrap:last-child{ flex: 0 0 auto; min-width: 96px; }
+
+/* Tighter, grouped notes under the chart */
+.seasonal-limit-note{ font-size: 11px; padding: 7px 10px; }
+.seasonal-help-note{ margin-top: 12px; }
+.seasonal-purpose-note{ margin-top: 4px; padding-left: 20px; font-size: 11px; }

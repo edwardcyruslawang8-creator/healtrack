@@ -171,7 +171,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 },
                 scales: {
                     y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, precision: 0 } },
-                    x: { grid: { display: false }, ticks: { color: tickColor } },
+                    x: { grid: { display: false }, ticks: { color: tickColor, maxRotation: 0, autoSkip: false, font: { size: 10 } } },
                 },
             },
         });
