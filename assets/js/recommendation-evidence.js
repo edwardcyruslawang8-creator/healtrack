@@ -3,7 +3,7 @@
    ---------------------------------------------------------------
    Markup: includes/shared/recommendation_evidence_modal.php.
    Data:   api/get-recommendation-evidence.php?alertId=
-   Opened by any "See the data behind this" button
+   Opened by any "View Details" button
    (includes/shared/_reco_evidence_btn.php). Shows, for one
    recommendation: which HEALTrack module the data comes from, every
    source record with WHERE to find it in HEALTrack (Patient Management ›

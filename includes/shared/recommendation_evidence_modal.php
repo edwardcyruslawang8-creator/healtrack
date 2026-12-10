@@ -3,7 +3,7 @@
  * Recommendation Evidence modal (includes/shared/recommendation_evidence_modal.php)
  * ---------------------------------------------------------------------
  * Rendered once per page, inside <main> (ajax-tab-nav.js swaps <main>).
- * Opened by any recommendation's "See the data behind this" button
+ * Opened by any recommendation's "View Details" button
  * (includes/shared/_reco_evidence_btn.php). Filled by
  * assets/js/recommendation-evidence.js from
  * api/get-recommendation-evidence.php: which module the data comes from,
