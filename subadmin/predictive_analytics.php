@@ -338,6 +338,7 @@ $adminNavItems = [
                     <div class="an-reco-body-wrap">
                         <div class="an-reco-title"><?= htmlspecialchars($r['title']) ?></div>
                         <p class="an-reco-body"><?= htmlspecialchars($r['body']) ?></p>
+                        <?php include __DIR__ . '/../includes/shared/_reco_evidence_btn.php'; ?>
                     </div>
                 </div>
                 <?php endforeach; ?>
@@ -591,6 +592,7 @@ $adminNavItems = [
                                 <div class="an-reco-body-wrap">
                                     <div class="an-reco-title"><?= htmlspecialchars($r['title']) ?></div>
                                     <p class="an-reco-body"><?= htmlspecialchars($r['body']) ?></p>
+                                    <?php include __DIR__ . '/../includes/shared/_reco_evidence_btn.php'; ?>
                                 </div>
                             </div>
                             <?php endforeach; ?>
@@ -759,6 +761,7 @@ $adminNavItems = [
                                 <div class="an-reco-body-wrap">
                                     <div class="an-reco-title"><?= htmlspecialchars($r['title']) ?></div>
                                     <p class="an-reco-body"><?= htmlspecialchars($r['body']) ?></p>
+                                    <?php include __DIR__ . '/../includes/shared/_reco_evidence_btn.php'; ?>
                                 </div>
                             </div>
                             <?php endforeach; ?>
@@ -818,6 +821,7 @@ $adminNavItems = [
                                 <div class="an-reco-body-wrap">
                                     <div class="an-reco-title"><?= htmlspecialchars($r['title']) ?></div>
                                     <p class="an-reco-body"><?= htmlspecialchars($r['body']) ?></p>
+                                    <?php include __DIR__ . '/../includes/shared/_reco_evidence_btn.php'; ?>
                                 </div>
                             </div>
                             <?php endforeach; ?>
@@ -875,6 +879,7 @@ $adminNavItems = [
                                 <div class="an-reco-body-wrap">
                                     <div class="an-reco-title"><?= htmlspecialchars($r['title']) ?></div>
                                     <p class="an-reco-body"><?= htmlspecialchars($r['body']) ?></p>
+                                    <?php include __DIR__ . '/../includes/shared/_reco_evidence_btn.php'; ?>
                                 </div>
                             </div>
                             <?php endforeach; ?>
@@ -888,6 +893,7 @@ $adminNavItems = [
     </div>
 
 <?php include __DIR__ . '/../includes/shared/risk_alert_history_modal.php'; ?>
+<?php include __DIR__ . '/../includes/shared/recommendation_evidence_modal.php'; ?>
 </main>
 
 <!-- Bootstrap 5 JS Bundle -->
@@ -895,6 +901,7 @@ $adminNavItems = [
 <link rel="stylesheet" href="<?= asset_url('/assets/css/hc-dialogs.css') ?>">
 <script src="<?= asset_url('/assets/js/hc-dialogs.js') ?>"></script>
 <script src="<?= asset_url('/assets/js/risk-alert-history.js') ?>"></script>
+<script src="<?= asset_url('/assets/js/recommendation-evidence.js') ?>"></script>
 <!-- Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="<?= asset_url('/assets/js/chart-center-label.js') ?>"></script>

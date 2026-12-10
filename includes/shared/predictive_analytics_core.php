@@ -360,6 +360,12 @@ if (!function_exists('hc_notifiable_cases_from_records')) {
                 'barangay' => $patientBarangayById[$f['patientId'] ?? ''] ?? '',
                 'patientId' => $f['patientId'] ?? '',
                 'caseClassification' => $caseClassification,
+                // Traceability for the recommendation Evidence view
+                // (api/get-recommendation-evidence.php, staff-only) — the
+                // source medical record and the text that matched.
+                // Never sent to any public page.
+                'recordId' => $doc['id'] ?? '',
+                'matchedText' => trim((string) ($caseClassification === 'symptom_only' ? ($f['chiefComplaint'] ?? '') : ($f['diagnosis'] ?? ''))),
             ];
         }
 

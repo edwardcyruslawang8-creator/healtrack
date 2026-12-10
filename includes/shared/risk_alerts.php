@@ -595,6 +595,9 @@ if (!function_exists('hc_risk_evaluate')) {
         $strip = function (array $f): string {
             unset($f['lastEvaluatedAt']);
             if (isset($f['recommendation']) && is_array($f['recommendation'])) {
+                // A fresh recommendation carries its template in body; a
+                // stored one in templateBody — compare templates only.
+                $f['recommendation']['templateBody'] ??= $f['recommendation']['body'] ?? null;
                 unset($f['recommendation']['body']);
             }
             $f['events'] = array_map(function ($e) { unset($e['at']); return $e; }, $f['events'] ?? []);
@@ -614,7 +617,24 @@ if (!function_exists('hc_risk_evaluate')) {
             // this app's synthetic data has relied on all session: a
             // panelist can always see exactly which real facts the AI
             // was given and compare them against its phrasing.
-            if (!empty($fields['recommendation']) && is_array($fields['recommendation']) && !empty($fields['recommendation']['body'])) {
+            //
+            // Only a FRESHLY built recommendation (no templateBody yet) is
+            // phrased. One that already has templateBody was carried over
+            // from the stored doc by a "within normal thresholds"
+            // evaluation: it keeps its wording. Re-phrasing it from
+            // today's below-threshold reading (and from its own AI text as
+            // the "template") made e.g. "Projected rise in consultations"
+            // say "Maintain current staffing levels".
+            $storedReco = $docs[$id]['recommendation'] ?? null;
+            if (!empty($fields['recommendation']) && is_array($fields['recommendation']) && !empty($fields['recommendation']['body'])
+                && !isset($fields['recommendation']['templateBody'])
+                && is_array($storedReco) && ($storedReco['templateBody'] ?? null) === $fields['recommendation']['body'] && !empty($storedReco['body'])) {
+                // Same template as stored: same facts, keep the same phrasing.
+                $fields['recommendation']['templateBody'] = $fields['recommendation']['body'];
+                $fields['recommendation']['body'] = $storedReco['body'];
+            }
+            if (!empty($fields['recommendation']) && is_array($fields['recommendation']) && !empty($fields['recommendation']['body'])
+                && !isset($fields['recommendation']['templateBody'])) {
                 $templateBody = $fields['recommendation']['body'];
                 $facts = [
                     'title' => $fields['recommendation']['title'] ?? '',
@@ -1036,7 +1056,13 @@ if (!function_exists('hc_risk_dashboard_lists')) {
                 'detected' => hc_risk_format_ts($f['detectedAt'] ?? null),
             ];
             if (!empty($f['recommendation'])) {
-                $lists[$group]['recommendations'][] = $f['recommendation'];
+                // alertId lets the card's "View Evidence" button
+                // (includes/shared/_reco_evidence_btn.php) open the exact
+                // alert this recommendation came from.
+                $lists[$group]['recommendations'][] = $f['recommendation'] + [
+                    'alertId' => (string) ($f['alertId'] ?? ''),
+                    'riskType' => (string) ($f['riskType'] ?? ''),
+                ];
             }
         }
 
