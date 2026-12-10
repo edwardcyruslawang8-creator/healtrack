@@ -484,8 +484,8 @@ main.adm-main.adm-main-loading{ opacity: .55; pointer-events: none; transition: 
 .mhr-empty-card p{ margin: 8px 0 0; }
 .mhr-relations{ margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--adm-border); display: flex; flex-direction: column; gap: 6px; }
 .mhr-relation-row{ display: flex; justify-content: space-between; gap: 12px; font-size: 12px; }
-.mhr-relation-label{ font-weight: 600; color: var(--adm-text); overflow-wrap: anywhere; }
-.mhr-relation-value{ color: var(--adm-text-muted); text-align: right; }
+.mhr-relation-label{ flex: 0 0 120px; font-weight: 600; color: var(--adm-text); overflow-wrap: break-word; hyphens: none; }
+.mhr-relation-value{ flex: 1 1 auto; min-width: 0; color: var(--adm-text-muted); text-align: right; }
 .mhr-barangay-card{ margin-bottom: 20px; }
 .mhr-barangay-grid{ display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; align-items: start; }
 .mhr-barangay-grid > *{ min-width: 0; }
