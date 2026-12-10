@@ -154,7 +154,7 @@
         q(modal, '.rev-records thead').innerHTML = '<tr>' + r.columns.concat(['Where to find it in HEALTrack']).map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr>';
         q(modal, '.rev-records tbody').innerHTML = r.rows.length ? r.rows.map(function (x) {
             var w = x.where || {};
-            return '<tr><td>' + esc(x.date) + '</td><td class="rev-ref">' + esc(x.ref) + '</td><td>' + esc(x.detail || '—') + '</td><td>' + esc(x.tag || '—') + '</td>' +
+            return '<tr><td>' + esc(x.date) + '</td>' + (x.ref != null ? '<td class="rev-ref">' + esc(x.ref) + '</td>' : '') + '<td>' + esc(x.detail || '—') + '</td><td>' + esc(x.tag || '—') + '</td>' +
                 '<td class="rev-where"><span class="rev-path">' + esc(w.path || '—') + '</span>' +
                 (w.note ? '<span class="rev-where-note">' + esc(w.note) + '</span>' : '') +
                 '</td></tr>';

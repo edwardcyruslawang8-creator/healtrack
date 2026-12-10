@@ -436,10 +436,10 @@ if (!function_exists('hc_reco_evidence_disease')) {
             ],
             'records' => [
                 'title' => $category . ' case records — Barangay ' . $barangay . ', ' . $window,
-                'columns' => ['Date', 'Record ref.', 'Recorded diagnosis / complaint', 'Classification'],
+                'columns' => ['Date', 'Recorded diagnosis / complaint', 'Classification'],
                 'rows' => array_map(fn ($c) => [
                     'date' => $c['date'],
-                    'ref' => hc_reco_short_ref($c['recordId'] ?? ''),
+                    'ref' => null, // internal database id — not shown anywhere staff could look it up
                     'detail' => $c['matchedText'] ?? '',
                     'tag' => $classLabels[$c['caseClassification']] ?? '',
                     'where' => $loc['record']($c['patientId'], $c['date']),
@@ -599,11 +599,11 @@ if (!function_exists('hc_reco_evidence_demand')) {
 
         [$rows, $dateOf, $patientOf, $refOf, $detailOf, $tagOf, $noun, $columns] = match ($riskType) {
             'lab_request_demand' => [$in['labDocs'], fn ($d) => $d['fields']['orderedDate'] ?? '', fn ($d) => $d['fields']['patientId'] ?? '',
-                fn ($d) => hc_reco_short_ref($d['id']), fn ($d) => (string) ($d['fields']['testName'] ?? 'Lab test'), fn ($d) => (string) ($d['fields']['status'] ?? ''),
-                'laboratory requests', ['Date ordered', 'Request ref.', 'Test', 'Status']],
+                fn ($d) => null, fn ($d) => (string) ($d['fields']['testName'] ?? 'Lab test'), fn ($d) => (string) ($d['fields']['status'] ?? ''),
+                'laboratory requests', ['Date ordered', 'Test', 'Status']],
             'xray_request_demand' => [$in['xrayDocs'], fn ($d) => $d['fields']['orderedDate'] ?? '', fn ($d) => $d['fields']['patientId'] ?? '',
-                fn ($d) => hc_reco_short_ref($d['id']), fn ($d) => trim((string) ($d['fields']['examName'] ?? 'X-ray') . ' ' . (string) ($d['fields']['bodyPart'] ?? '')), fn ($d) => (string) ($d['fields']['status'] ?? ''),
-                'X-ray requests', ['Date ordered', 'Request ref.', 'Exam', 'Status']],
+                fn ($d) => null, fn ($d) => trim((string) ($d['fields']['examName'] ?? 'X-ray') . ' ' . (string) ($d['fields']['bodyPart'] ?? '')), fn ($d) => (string) ($d['fields']['status'] ?? ''),
+                'X-ray requests', ['Date ordered', 'Exam', 'Status']],
             default => [$in['consultations'], fn ($c) => $c['dateTime'], fn ($c) => $c['patientId'],
                 fn ($c) => $c['consultationCode'] !== '' ? $c['consultationCode'] : hc_reco_short_ref($c['id']), fn ($c) => $c['chiefComplaint'],
                 fn ($c) => (hc_consultation_type_meta()[$c['consultationType']]['label'] ?? $c['consultationType']) . ' · ' . ucfirst((string) $c['status']),
