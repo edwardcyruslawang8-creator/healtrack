@@ -41,7 +41,7 @@
         st.hidden = false;
         st.setAttribute('data-rev-state', kind);
         st.innerHTML = kind === 'loading'
-            ? '<span class="spinner-border spinner-border-sm"></span> Loading…'
+            ? '<span class="spinner-border spinner-border-sm"></span> Loading evidence…'
             : '<i class="bi bi-exclamation-triangle"></i> ' + esc(text);
     }
 
@@ -55,8 +55,8 @@
     function renderSummary(modal, d) {
         var a = d.alert;
         var sev = (a.severity || '').toLowerCase();
-        var basisLabel = a.basis === 'forecast' ? 'Prediction' : 'From actual records';
-        q(modal, '.rev-title').textContent = a.title || 'Where this recommendation comes from';
+        var basisLabel = a.basis === 'forecast' ? 'Forecast (projected)' : 'Actual records';
+        q(modal, '.rev-title').textContent = a.title || 'Recommendation evidence';
         q(modal, '.rev-summary').innerHTML =
             '<div class="rev-chips">' +
                 '<span class="rev-chip rev-chip-loc"><i class="bi bi-geo-alt-fill"></i> Barangay ' + esc(a.barangay) + '</span>' +
@@ -66,15 +66,15 @@
                 '<span class="rev-chip">' + esc(basisLabel) + '</span>' +
             '</div>' +
             '<dl class="rev-meta">' +
-                '<div><dt>Numbers taken on</dt><dd>' + esc(a.basisDate) + '</dd></div>' +
-                '<div><dt>First noticed</dt><dd>' + esc(a.detected) + '</dd></div>' +
-                '<div><dt>Last checked</dt><dd>' + esc(a.lastEvaluated) + '</dd></div>' +
+                '<div><dt>Numbers as of</dt><dd>' + esc(a.basisDate) + ' evaluation</dd></div>' +
+                '<div><dt>First detected</dt><dd>' + esc(a.detected) + '</dd></div>' +
+                '<div><dt>Last evaluated</dt><dd>' + esc(a.lastEvaluated) + '</dd></div>' +
                 '<div class="rev-meta-wide"><dt>Status</dt><dd>' + esc(a.status) + '</dd></div>' +
             '</dl>' +
             '<div class="rev-texts">' +
-                '<p><span>What the card says' + (a.ruleStatement && a.ruleStatement !== a.body ? ' (worded by AI)' : '') + '</span>' + esc(a.body) + '</p>' +
+                '<p><span>Shown on the card' + (a.ruleStatement && a.ruleStatement !== a.body ? ' (AI-phrased)' : '') + '</span>' + esc(a.body) + '</p>' +
                 (a.ruleStatement && a.ruleStatement !== a.body
-                    ? '<p><span>What the system found</span>' + esc(a.ruleStatement) + '</p>'
+                    ? '<p><span>Rule-based statement for this evaluation</span>' + esc(a.ruleStatement) + '</p>'
                     : '') +
             '</div>';
     }
@@ -93,7 +93,7 @@
 
     function renderCalc(modal, d) {
         var c = d.calc;
-        q(modal, '.rev-window').textContent = 'Period checked: ' + c.window;
+        q(modal, '.rev-window').textContent = 'Window: ' + c.window;
         q(modal, '.rev-calc tbody').innerHTML = c.rows.map(function (r) {
             return '<tr><th scope="row">' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>';
         }).join('') + (c.today ? '<tr class="rev-today"><th scope="row">' + esc(c.today.label) + '</th><td>' + esc(c.today.value) + '</td></tr>' : '');
@@ -101,13 +101,13 @@
         var ck = c.check || {};
         var cls = ck.match === true ? 'ok' : (ck.match === false ? 'diff' : 'na');
         var msg = ck.match === true
-            ? 'Double-checked: counting the records again gives <b>' + esc(ck.live) + '</b> — the same as when the alert was made.'
+            ? 'Recomputed from today\'s records: <b>' + esc(ck.live) + '</b> — matches the stored value (' + esc(ck.stored) + ').'
             : ck.match === false
-                ? 'Counting the records again gives <b>' + esc(ck.live) + '</b>, but it was <b>' + esc(ck.stored) + '</b> when the alert was made. Some records in this period were added or changed after that.'
-                : 'Counting the records again gives <b>' + esc(ck.live) + '</b>.';
+                ? 'Recomputed from today\'s records: <b>' + esc(ck.live) + '</b>, stored at evaluation: <b>' + esc(ck.stored) + '</b>. Records in this window were added or edited after the evaluation.'
+                : 'Recomputed from today\'s records: <b>' + esc(ck.live) + '</b>.';
         q(modal, '.rev-check').className = 'rev-check rev-check-' + cls;
         q(modal, '.rev-check').innerHTML = '<i class="bi ' + (cls === 'ok' ? 'bi-patch-check-fill' : 'bi-info-circle-fill') + '"></i><span>' + msg + '</span>';
-        q(modal, '.rev-rule').innerHTML = '<strong>How the alert is decided:</strong> ' + esc(c.rule);
+        q(modal, '.rev-rule').innerHTML = '<strong>Rule:</strong> ' + esc(c.rule);
     }
 
     function renderChart(modal, d) {
@@ -122,7 +122,7 @@
             fill: true, tension: 0, pointRadius: 2, spanGaps: false
         }];
         if (s.forecast) {
-            sets.push({ label: 'Expected', data: s.forecast, borderColor: red, borderDash: [6, 4], pointRadius: 2, fill: false, tension: 0 });
+            sets.push({ label: 'Projected', data: s.forecast, borderColor: red, borderDash: [6, 4], pointRadius: 2, fill: false, tension: 0 });
         }
         chart = new Chart(q(modal, '.rev-chart'), {
             type: 'line',
@@ -153,7 +153,7 @@
     function renderRecords(modal, d) {
         var r = d.records;
         q(modal, '.rev-rec-title').textContent = r.title;
-        q(modal, '.rev-rec-hint').textContent = 'To find a record: go to Patient Management, search for the patient, open the tab shown, then look for the record number.';
+        q(modal, '.rev-rec-hint').textContent = 'Each record shows where it is found in HEALTrack: open Patient Management, search the patient, then the tab shown, and look for the record reference.';
         q(modal, '.rev-records thead').innerHTML = '<tr>' + r.columns.concat(['Where to find it in HEALTrack']).map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr>';
         q(modal, '.rev-records tbody').innerHTML = r.rows.length ? r.rows.map(function (x) {
             var w = x.where || {};
@@ -162,10 +162,10 @@
                 (w.note ? '<span class="rev-where-note">' + esc(w.note) + '</span>' : '') +
                 '</td></tr>';
         }).join('') : '<tr><td colspan="' + (r.columns.length + 1) + '" class="rev-empty">No records in this window.</td></tr>';
-        q(modal, '.rev-rec-foot').textContent = r.total + ' record(s) in total' +
+        q(modal, '.rev-rec-foot').textContent = r.total + ' record(s) counted' +
             (r.total > r.rows.length ? ' — showing the latest ' + r.rows.length : '') +
             '.';
-        q(modal, '.rev-foot').textContent = 'Checked on ' + d.generatedAt + ' using the same records and rules that created this recommendation.';
+        q(modal, '.rev-foot').textContent = 'Evidence generated ' + d.generatedAt + ' (Philippine Standard Time) from the same records and rules that produced this recommendation.';
     }
 
     function open(alertId) {
@@ -173,7 +173,7 @@
         if (!modal || !window.bootstrap) return;
         var mySeq = ++seq;
         setState(modal, 'loading');
-        q(modal, '.rev-title').textContent = 'Where this recommendation comes from';
+        q(modal, '.rev-title').textContent = 'Recommendation evidence';
         bootstrap.Modal.getOrCreateInstance(modal).show();
 
         var url = modal.getAttribute('data-endpoint') + '?alertId=' + encodeURIComponent(alertId);
@@ -182,7 +182,7 @@
             .then(function (d) {
                 if (mySeq !== seq) return;
                 if (!d || !d.success) {
-                    setState(modal, 'error', (d && d.error) || 'Could not load the details.');
+                    setState(modal, 'error', (d && d.error) || 'Could not load the evidence.');
                     return;
                 }
                 setState(modal, 'ready');
@@ -193,7 +193,7 @@
                 renderDiseases(modal, d);
                 renderChart(modal, d);
             }).catch(function () {
-                if (mySeq === seq) setState(modal, 'error', 'Could not load the details. Check your connection and try again.');
+                if (mySeq === seq) setState(modal, 'error', 'Could not load the evidence. Check your connection and try again.');
             });
     }
 
