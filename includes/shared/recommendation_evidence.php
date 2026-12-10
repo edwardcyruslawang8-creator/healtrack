@@ -144,7 +144,7 @@ if (!function_exists('hc_reco_locator')) {
         $path = function (string $patientId, string $tab = '') use ($names): string {
             $name = trim((string) ($names[$patientId] ?? ''));
 
-            return 'Patient Management › ' . ($name !== '' ? $name : 'Patient (name not on record)') . ($tab !== '' ? ' › ' . $tab : '');
+            return 'Patient Management › ' . ($name !== '' ? $name : 'Patient (no name saved)') . ($tab !== '' ? ' › ' . $tab : '');
         };
 
         // Medical records (diagnoses) are saved with their consultation:
@@ -169,7 +169,7 @@ if (!function_exists('hc_reco_locator')) {
             return [
                 'path' => $path($c['patientId']),
                 'note' => $code . ' · ' . $typeLabel . ' · ' . ucfirst((string) $c['status'])
-                    . ($c['status'] !== 'completed' ? ' (not yet in History, which lists completed visits)' : ' (History lists walk-in and follow-up visits only)'),
+                    . ($c['status'] !== 'completed' ? ' (not in History yet — History only shows finished visits)' : ' (not in History — History only shows walk-in and follow-up visits)'),
             ];
         };
 
@@ -180,7 +180,7 @@ if (!function_exists('hc_reco_locator')) {
 
                 return $c !== null ? $consultation($c) : [
                     'path' => $path($patientId, 'Overview'),
-                    'note' => 'Consultation record of ' . hc_reco_fmt_date($day, true),
+                    'note' => 'Check-up record of ' . hc_reco_fmt_date($day, true),
                 ];
             },
             'lab' => fn (array $d) => [
@@ -203,23 +203,23 @@ if (!function_exists('hc_reco_sources')) {
         $patients = [
             'icon' => 'bi-geo-alt-fill',
             'label' => 'Barangay',
-            'text' => 'Each record is counted for Barangay ' . $barangay . ' because the patient\'s registered address (Patient Management › patient profile) is in ' . $barangay . '. The barangay is not typed on the record itself.',
+            'text' => 'The barangay comes from each patient\'s home address saved in Patient Management. These patients all live in ' . $barangay . '.',
             'link' => $reports('patient_management.php', 'Open Patient Management'),
         ];
 
         $main = match ($riskType) {
             'disease_cluster' => [
-                ['icon' => 'bi-file-earmark-medical', 'label' => 'Diagnoses', 'text' => 'Consultation medical records saved by the doctors of ' . $facility . ' (the diagnosis, or the chief complaint when no diagnosis was entered). Each record is listed below with where to open it.',
+                ['icon' => 'bi-file-earmark-medical', 'label' => 'Doctors\' diagnoses', 'text' => 'Taken from the diagnosis the doctor wrote at each check-up at ' . $facility . '. If no diagnosis was written, the patient\'s main complaint is used instead.',
                     'link' => $reports('medical_history_reports.php', 'Open Medical History Reports')],
-                ['icon' => 'bi-journal-medical', 'label' => 'Disease matching', 'text' => 'The diagnosis text is matched to a notifiable disease using the Disease Registry (Admin › Disease Registry), which also sets whether a case counts as confirmed, probable, suspected or symptom-only.', 'link' => null],
+                ['icon' => 'bi-journal-medical', 'label' => 'How the disease is recognized', 'text' => 'The diagnosis is matched to a disease using the list in the Disease Registry. That list also decides whether a case is confirmed, probable, suspected, or based on symptoms only.', 'link' => null],
             ],
             'lab_request_demand', 'xray_request_demand' => [
-                ['icon' => 'bi-droplet-fill', 'label' => $riskType === 'lab_request_demand' ? 'Laboratory requests' : 'X-ray requests',
-                    'text' => 'Requests ordered at ' . $facility . ', counted by their ordered date. Each one is in the patient\'s profile under Laboratory & X-ray.',
+                ['icon' => 'bi-droplet-fill', 'label' => $riskType === 'lab_request_demand' ? 'Lab test requests' : 'X-ray requests',
+                    'text' => 'Every ' . ($riskType === 'lab_request_demand' ? 'lab test' : 'X-ray') . ' requested at ' . $facility . ', counted on the day it was requested. Each one is in the patient\'s profile under Laboratory & X-ray.',
                     'link' => $reports('lab_xray_reports.php', 'Open Lab & X-ray Reports')],
             ],
             default => [
-                ['icon' => 'bi-clipboard2-pulse', 'label' => 'Consultations', 'text' => 'Consultations recorded at ' . $facility . ' (every status), counted by their consultation date. Each one is in the patient\'s profile; completed walk-in and follow-up visits are under the History tab.',
+                ['icon' => 'bi-clipboard2-pulse', 'label' => 'Consultations', 'text' => 'Every consultation recorded at ' . $facility . ', whether finished or not, counted on the day of the visit. Each one is in the patient\'s profile; finished walk-in and follow-up visits are under the History tab.',
                     'link' => $reports('consultation_reports.php', 'Open Consultation Reports')],
             ],
         };
@@ -266,10 +266,18 @@ if (!function_exists('hc_reco_evidence')) {
         $required = (int) ($alert['requiredNormalEvaluations'] ?? 0);
 
         $status = ($alert['status'] ?? '') === 'RESOLVED'
-            ? 'Resolved ' . hc_risk_format_ts($alert['resolvedAt'] ?? null)
+            ? 'Closed on ' . hc_risk_format_ts($alert['resolvedAt'] ?? null) . ' — the numbers went back to normal.'
             : ($normals > 0
-                ? 'Active — back within normal thresholds for ' . $normals . ' of ' . $required . ' required evaluation(s); it resolves automatically once all are met.'
-                : 'Active — the risk was still present at the latest evaluation.');
+                ? 'Still open, but the numbers have been normal on ' . $normals . ' of the ' . $required . ' daily checks needed. It closes by itself after ' . $required . ' normal checks.'
+                : 'Still open — the numbers were still high at the last daily check.');
+        // Plain-language name of the alert type for the summary chips.
+        $typeLabels = [
+            'disease_cluster' => 'Disease outbreak watch',
+            'consultation_forecast' => 'Expected rise in consultations',
+            'consultation_demand' => 'Sudden rise in consultations',
+            'lab_request_demand' => 'Sudden rise in lab requests',
+            'xray_request_demand' => 'Sudden rise in X-ray requests',
+        ];
 
         $base = [
             'alert' => [
@@ -278,7 +286,7 @@ if (!function_exists('hc_reco_evidence')) {
                 // The rule's own statement for the basis evaluation, rebuilt
                 // here (not read back from the doc), next to the AI phrasing.
                 'ruleStatement' => hc_reco_rule_statement($alert, $in, $basis),
-                'riskTypeLabel' => (string) (hc_risk_types()[$riskType]['label'] ?? $riskType),
+                'riskTypeLabel' => $typeLabels[$riskType] ?? (string) (hc_risk_types()[$riskType]['label'] ?? $riskType),
                 'riskType' => $riskType,
                 'barangay' => $barangay,
                 'subject' => (string) ($alert['subject'] ?? ''),
@@ -410,38 +418,39 @@ if (!function_exists('hc_reco_evidence_disease')) {
         $w = hc_reco_disease_window($pt1['notifiableCases'], $category, $barangay, $basis['date']);
         $now = hc_reco_disease_window($pt1['notifiableCases'], $category, $barangay, $today);
 
-        $classLabels = ['confirmed' => 'Confirmed', 'probable' => 'Probable', 'suspected' => 'Suspected', 'symptom_only' => 'Symptom only'];
+        $classLabels = ['confirmed' => 'Confirmed', 'probable' => 'Probable', 'suspected' => 'Suspected', 'symptom_only' => 'Symptoms only'];
         $window = hc_reco_fmt_date($w['cutoff14']) . ' – ' . hc_reco_fmt_date($basis['date'], true);
+        $level = fn (string $tier) => $tier === 'Below every tier' ? 'Normal (no alert)' : $tier;
 
         return [
             'calc' => [
-                'window' => $window,
+                'window' => $window . ' (14 days)',
                 'rows' => [
-                    ['Cases in the 14-day window', $w['count14']],
-                    ['Most recent 7 days', $w['recent7']],
-                    ['7 days before that', $w['prior7']],
-                    ['Tier reached', $w['tier']],
+                    ['Cases in these 14 days', $w['count14']],
+                    ['Cases in the latest week', $w['recent7']],
+                    ['Cases in the week before', $w['prior7']],
+                    ['Alert level', $level($w['tier'])],
                 ],
-                'rule' => 'Watch at 2 or more cases in 14 days, Elevated at 4 or more, Critical at 6 or more while still rising (more cases in the latest 7 days than the 7 before). Repeat visits by the same patient for the same illness within 14 days count once.',
+                'rule' => '2 or more cases in 14 days = Watch. 4 or more = Elevated. 6 or more and still going up = Critical. If the same patient comes back for the same illness within 14 days, it counts as one case.',
                 'check' => hc_reco_check((float) $w['count14'], $basis['value'], ' case(s)'),
                 'today' => [
-                    'label' => 'Today (' . hc_reco_fmt_date($today) . ', 14 days back)',
-                    'value' => $now['count14'] . ' case(s) — ' . $now['tier'],
+                    'label' => 'Today (' . hc_reco_fmt_date($today) . ')',
+                    'value' => $now['count14'] . ' case(s) in the last 14 days — ' . $level($now['tier']),
                 ],
             ],
             'series' => [
-                'title' => $category . ' cases per day — Barangay ' . $barangay,
+                'title' => 'Daily ' . $category . ' cases — Barangay ' . $barangay,
                 'labels' => hc_reco_days([], 15, $basis['date'])['labels'],
                 'actual' => hc_reco_days(array_column($w['focus'], 'date'), 15, $basis['date'])['values'],
                 'forecast' => null,
             ],
             'diseases' => [
-                'title' => 'All notifiable diseases recorded in Barangay ' . $barangay . ', ' . $window,
+                'title' => 'All reportable diseases in Barangay ' . $barangay . ' (same 14 days)',
                 'rows' => hc_reco_top_counts($w['focusAll'], 10),
             ],
             'records' => [
-                'title' => $category . ' case records — Barangay ' . $barangay . ', ' . $window,
-                'columns' => ['Date', 'Record ref.', 'Recorded diagnosis / complaint', 'Classification'],
+                'title' => $category . ' cases counted — Barangay ' . $barangay . ', ' . $window,
+                'columns' => ['Date', 'Record no.', 'What the doctor wrote', 'Case type'],
                 'rows' => array_map(fn ($c) => [
                     'date' => $c['date'],
                     'ref' => hc_reco_short_ref($c['recordId'] ?? ''),
@@ -510,34 +519,34 @@ if (!function_exists('hc_reco_evidence_forecast')) {
 
         return [
             'calc' => [
-                'window' => hc_reco_fmt_date($start30) . ' – ' . hc_reco_fmt_date($asOf, true) . ' (history) → next 7 days',
+                'window' => hc_reco_fmt_date($start30) . ' – ' . hc_reco_fmt_date($asOf, true) . ', then a guess for the next 7 days',
                 'rows' => [
-                    ['Consultations, last 30 days', $b['total30']],
-                    ['Consultations, last 7 days', $b['past7Total']],
-                    ['Projected, next 7 days', $b['fit']['hasSignal'] ? '~' . $b['forecastTotal'] : 'No reliable trend'],
-                    ['Projected change', $pct($b['growthPct'])],
-                    ['Flag threshold', '+' . rtrim(rtrim(number_format($threshold, 1), '0'), '.') . '% or more'],
+                    ['Consultations in the last 30 days', $b['total30']],
+                    ['Consultations in the last 7 days', $b['past7Total']],
+                    ['Expected in the next 7 days', $b['fit']['hasSignal'] ? 'about ' . $b['forecastTotal'] : 'Not enough data to tell'],
+                    ['Expected change', $pct($b['growthPct'])],
+                    ['Alert when the rise is', '+' . rtrim(rtrim(number_format($threshold, 1), '0'), '.') . '% or more'],
                 ],
-                'rule' => 'A straight-line trend is fitted to this barangay\'s daily consultation counts over the last 30 days and extended 7 days ahead. The projected 7-day total is compared with the actual last 7 days. This is a forecast, not yet confirmed by actual records.',
+                'rule' => 'The system looks at how many consultations came from this barangay each day for the last 30 days, follows that trend 7 days ahead, and compares it with the last 7 days. This is only a prediction — it has not happened yet.',
                 'check' => hc_reco_check($b['growthPct'] === null ? null : (float) $b['growthPct'], $basis['value'], '%'),
                 'today' => [
                     'label' => 'Today (' . hc_reco_fmt_date($today) . ')',
-                    'value' => $t['past7Total'] . ' in the last 7 days, projected ' . ($t['fit']['hasSignal'] ? '~' . $t['forecastTotal'] . ' (' . $pct($t['growthPct']) . ')' : '— no reliable trend'),
+                    'value' => $t['past7Total'] . ' in the last 7 days; ' . ($t['fit']['hasSignal'] ? 'about ' . $t['forecastTotal'] . ' expected next week' . ($t['growthPct'] !== null ? ' (' . $pct($t['growthPct']) . ')' : '') : 'not enough data to tell'),
                 ],
             ],
             'series' => [
-                'title' => 'Consultations per day — Barangay ' . $barangay . ' (actual, then projected)',
+                'title' => 'Daily consultations — Barangay ' . $barangay . ' (solid = actual, dashed = expected)',
                 'labels' => $labels,
                 'actual' => array_merge($b['daily30']['values'], array_fill(0, 7, null)),
                 'forecast' => $b['fit']['hasSignal'] ? array_merge(array_fill(0, 29, null), [end($b['daily30']['values'])], $b['forecast7']) : null,
             ],
             'diseases' => [
-                'title' => 'What these patients came in for — chief complaints, Barangay ' . $barangay . ', last 30 days',
+                'title' => 'Why these patients came in — Barangay ' . $barangay . ', last 30 days',
                 'rows' => hc_reco_top_counts(array_column($last30, 'chiefComplaint'), 10),
             ],
             'records' => [
-                'title' => 'Consultation records — Barangay ' . $barangay . ', ' . hc_reco_fmt_date($start7) . '–' . hc_reco_fmt_date($asOf),
-                'columns' => ['Date', 'Consultation', 'Chief complaint', 'Type'],
+                'title' => 'Consultations counted — Barangay ' . $barangay . ', ' . hc_reco_fmt_date($start7) . '–' . hc_reco_fmt_date($asOf),
+                'columns' => ['Date', 'Consultation no.', 'Reason for visit', 'Visit type'],
                 'rows' => array_map(fn ($c) => [
                     'date' => $day($c),
                     'ref' => $c['consultationCode'] !== '' ? $c['consultationCode'] : hc_reco_short_ref($c['id']),
@@ -605,14 +614,14 @@ if (!function_exists('hc_reco_evidence_demand')) {
         [$rows, $dateOf, $patientOf, $refOf, $detailOf, $tagOf, $noun, $columns] = match ($riskType) {
             'lab_request_demand' => [$in['labDocs'], fn ($d) => $d['fields']['orderedDate'] ?? '', fn ($d) => $d['fields']['patientId'] ?? '',
                 fn ($d) => hc_reco_short_ref($d['id']), fn ($d) => (string) ($d['fields']['testName'] ?? 'Lab test'), fn ($d) => (string) ($d['fields']['status'] ?? ''),
-                'laboratory requests', ['Date ordered', 'Request ref.', 'Test', 'Status']],
+                'lab requests', ['Date requested', 'Request no.', 'Test', 'Status']],
             'xray_request_demand' => [$in['xrayDocs'], fn ($d) => $d['fields']['orderedDate'] ?? '', fn ($d) => $d['fields']['patientId'] ?? '',
                 fn ($d) => hc_reco_short_ref($d['id']), fn ($d) => trim((string) ($d['fields']['examName'] ?? 'X-ray') . ' ' . (string) ($d['fields']['bodyPart'] ?? '')), fn ($d) => (string) ($d['fields']['status'] ?? ''),
-                'X-ray requests', ['Date ordered', 'Request ref.', 'Exam', 'Status']],
+                'X-ray requests', ['Date requested', 'Request no.', 'X-ray', 'Status']],
             default => [$in['consultations'], fn ($c) => $c['dateTime'], fn ($c) => $c['patientId'],
                 fn ($c) => $c['consultationCode'] !== '' ? $c['consultationCode'] : hc_reco_short_ref($c['id']), fn ($c) => $c['chiefComplaint'],
                 fn ($c) => (hc_consultation_type_meta()[$c['consultationType']]['label'] ?? $c['consultationType']) . ' · ' . ucfirst((string) $c['status']),
-                'consultations', ['Date', 'Consultation', 'Chief complaint', 'Type']],
+                'consultations', ['Date', 'Consultation no.', 'Reason for visit', 'Visit type']],
         };
         $whereOf = match ($riskType) {
             'lab_request_demand' => $loc['lab'],
@@ -623,36 +632,36 @@ if (!function_exists('hc_reco_evidence_demand')) {
         $w = hc_reco_demand_window($rows, $dateOf, $patientOf, $in['barangayById'], $barangay, $basis['date'], $n);
         $t = hc_reco_demand_window($rows, $dateOf, $patientOf, $in['barangayById'], $barangay, $today, $n);
         $f = fn ($d) => hc_reco_fmt_date($d);
-        $change = fn ($x) => $x['pct'] === null ? ($x['previous'] === 0 && $x['cur'] > 0 ? 'New (no baseline)' : '—') : (($x['pct'] >= 0 ? '+' : '') . $x['pct'] . '%');
+        $change = fn ($x) => $x['pct'] === null ? ($x['previous'] === 0 && $x['cur'] > 0 ? 'New (none the week before)' : '—') : (($x['pct'] >= 0 ? '+' : '') . $x['pct'] . '%');
         $c = hc_risk_config()['demand'];
 
         return [
             'calc' => [
                 'window' => $f($w['curStart']) . '–' . $f($w['curEnd']) . ' vs ' . $f($w['prevStart']) . '–' . $f($w['prevEnd']),
                 'rows' => [
-                    ['Latest 7 complete days', $w['cur']],
-                    ['7 days before that', $w['previous']],
+                    ['Week checked (' . $f($w['curStart']) . '–' . $f($w['curEnd']) . ')', $w['cur']],
+                    ['Week before that (' . $f($w['prevStart']) . '–' . $f($w['prevEnd']) . ')', $w['previous']],
                     ['Change', $change($w)],
                 ],
-                'rule' => 'Watch at +' . (float) $c['watch_min_pct'] . '% or more with at least ' . (int) $c['watch_min_increase'] . ' more ' . $noun . '; Alert at +' . (float) $c['alert_min_pct'] . '% or more with at least ' . (int) $c['alert_min_current'] . ' ' . $noun . ' in the latest 7 days. With fewer than ' . (int) $c['min_baseline'] . ' in the earlier week, only an Alert-sized count is flagged.',
+                'rule' => 'Watch: at least ' . (float) $c['watch_min_pct'] . '% more ' . $noun . ' than the week before, and at least ' . (int) $c['watch_min_increase'] . ' more. Alert: at least ' . (float) $c['alert_min_pct'] . '% more, with ' . (int) $c['alert_min_current'] . ' or more in the week. ' . ((int) $c['min_baseline'] <= 1 ? 'If there were none the week before' : 'If the week before had fewer than ' . (int) $c['min_baseline']) . ', only an Alert-sized jump counts.',
                 'check' => hc_reco_check($w['pct'] === null ? null : (float) $w['pct'], $basis['value'], '%'),
                 'today' => [
-                    'label' => 'Today (' . $f($t['curStart']) . '–' . $f($t['curEnd']) . ')',
-                    'value' => $t['cur'] . ' vs ' . $t['previous'] . ' the week before (' . $change($t) . ')',
+                    'label' => 'Latest week (' . $f($t['curStart']) . '–' . $f($t['curEnd']) . ')',
+                    'value' => $t['cur'] . ', compared with ' . $t['previous'] . ' the week before (' . $change($t) . ')',
                 ],
             ],
             'series' => [
-                'title' => ucfirst($noun) . ' per day — Barangay ' . $barangay,
+                'title' => 'Daily ' . $noun . ' — Barangay ' . $barangay,
                 'labels' => hc_reco_days([], 2 * $n, $w['curEnd'])['labels'],
                 'actual' => hc_reco_days($w['dates'], 2 * $n, $w['curEnd'])['values'],
                 'forecast' => null,
             ],
             'diseases' => [
-                'title' => ($riskType === 'consultation_demand' ? 'Chief complaints' : 'Requested ' . ($riskType === 'lab_request_demand' ? 'tests' : 'exams')) . ' — Barangay ' . $barangay . ', ' . $f($w['curStart']) . '–' . $f($w['curEnd']),
+                'title' => ($riskType === 'consultation_demand' ? 'Why these patients came in' : 'What was requested') . ' — Barangay ' . $barangay . ', ' . $f($w['curStart']) . '–' . $f($w['curEnd']),
                 'rows' => hc_reco_top_counts(array_map($detailOf, $w['current']), 10),
             ],
             'records' => [
-                'title' => ucfirst($noun) . ' — Barangay ' . $barangay . ', ' . $f($w['curStart']) . '–' . $f($w['curEnd']),
+                'title' => ucfirst($noun) . ' counted — Barangay ' . $barangay . ', ' . $f($w['curStart']) . '–' . $f($w['curEnd']),
                 'columns' => $columns,
                 'rows' => array_map(fn ($r) => [
                     'date' => substr((string) $dateOf($r), 0, 10),

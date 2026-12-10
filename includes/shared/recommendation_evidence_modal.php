@@ -3,7 +3,7 @@
  * Recommendation Evidence modal (includes/shared/recommendation_evidence_modal.php)
  * ---------------------------------------------------------------------
  * Rendered once per page, inside <main> (ajax-tab-nav.js swaps <main>).
- * Opened by any recommendation's "View evidence & data source" button
+ * Opened by any recommendation's "See the data behind this" button
  * (includes/shared/_reco_evidence_btn.php). Filled by
  * assets/js/recommendation-evidence.js from
  * api/get-recommendation-evidence.php: which module the data comes from,
@@ -18,13 +18,13 @@
         <div class="modal-content">
             <div class="modal-header">
                 <div>
-                    <h5 class="modal-title" id="recoEvidenceTitle"><i class="bi bi-search"></i> <span class="rev-title">Recommendation evidence</span></h5>
-                    <p class="rah-sub rev-sub">Where the data behind this recommendation is found in HEALTrack, how it was calculated, and the records it counts.</p>
+                    <h5 class="modal-title" id="recoEvidenceTitle"><i class="bi bi-search"></i> <span class="rev-title">Where this recommendation comes from</span></h5>
+                    <p class="rah-sub rev-sub">See where the numbers behind this recommendation come from, how they were worked out, and the exact records that were counted.</p>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <div class="rev-state" data-rev-state="loading"><span class="spinner-border spinner-border-sm"></span> Loading evidence…</div>
+                <div class="rev-state" data-rev-state="loading"><span class="spinner-border spinner-border-sm"></span> Loading…</div>
                 <div class="rev-content" hidden>
                     <div class="rev-summary"></div>
 
@@ -34,7 +34,7 @@
                             <ul class="rev-sources"></ul>
                         </section>
                         <section class="rev-panel">
-                            <h6><i class="bi bi-calculator"></i> How it was calculated</h6>
+                            <h6><i class="bi bi-calculator"></i> How the numbers were worked out</h6>
                             <p class="rev-note rev-window"></p>
                             <table class="rev-calc"><tbody></tbody></table>
                             <div class="rev-check"></div>
