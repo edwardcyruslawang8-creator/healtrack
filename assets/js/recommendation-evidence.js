@@ -79,15 +79,12 @@
             '</div>';
     }
 
-    function linkHtml(href, text) {
-        return '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(text) + ' <i class="bi bi-box-arrow-up-right"></i></a>';
-    }
 
     function renderSources(modal, d) {
         q(modal, '.rev-sources').innerHTML = (d.sources || []).map(function (s) {
             return '<li><i class="bi ' + esc(s.icon) + '"></i><div><strong>' + esc(s.label) + '</strong>' +
                 '<p>' + esc(s.text) + '</p>' +
-                (s.link ? linkHtml(s.link.href, s.link.label) : '') + '</div></li>';
+                '</div></li>';
         }).join('');
     }
 

@@ -197,30 +197,25 @@ if (!function_exists('hc_reco_locator')) {
 
 if (!function_exists('hc_reco_sources')) {
     /** The "Where this data comes from" panel: which module holds each input. */
-    function hc_reco_sources(string $riskType, string $facility, string $barangay, bool $linkable): array
+    function hc_reco_sources(string $riskType, string $facility, string $barangay): array
     {
-        $reports = fn (string $page, string $label) => $linkable ? ['label' => $label, 'href' => BASE_URL . '/subadmin/' . $page] : null;
         $patients = [
             'icon' => 'bi-geo-alt-fill',
             'label' => 'Barangay',
             'text' => 'Each record is counted for Barangay ' . $barangay . ' because the patient\'s registered address (Patient Management › patient profile) is in ' . $barangay . '. The barangay is not typed on the record itself.',
-            'link' => $reports('patient_management.php', 'Open Patient Management'),
         ];
 
         $main = match ($riskType) {
             'disease_cluster' => [
-                ['icon' => 'bi-file-earmark-medical', 'label' => 'Diagnoses', 'text' => 'Consultation medical records saved by the doctors of ' . $facility . ' (the diagnosis, or the chief complaint when no diagnosis was entered). Each record is listed below with where to open it.',
-                    'link' => $reports('medical_history_reports.php', 'Open Medical History Reports')],
-                ['icon' => 'bi-journal-medical', 'label' => 'Disease matching', 'text' => 'The diagnosis text is matched to a notifiable disease using the Disease Registry (Admin › Disease Registry), which also sets whether a case counts as confirmed, probable, suspected or symptom-only.', 'link' => null],
+                ['icon' => 'bi-file-earmark-medical', 'label' => 'Diagnoses', 'text' => 'Consultation medical records saved by the doctors of ' . $facility . ' (the diagnosis, or the chief complaint when no diagnosis was entered). Each record is listed below with where to open it.'],
+                ['icon' => 'bi-journal-medical', 'label' => 'Disease matching', 'text' => 'The diagnosis text is matched to a notifiable disease using the Disease Registry (Admin › Disease Registry), which also sets whether a case counts as confirmed, probable, suspected or symptom-only.'],
             ],
             'lab_request_demand', 'xray_request_demand' => [
                 ['icon' => 'bi-droplet-fill', 'label' => $riskType === 'lab_request_demand' ? 'Laboratory requests' : 'X-ray requests',
-                    'text' => 'Requests ordered at ' . $facility . ', counted by their ordered date. Each one is in the patient\'s profile under Laboratory & X-ray.',
-                    'link' => $reports('lab_xray_reports.php', 'Open Lab & X-ray Reports')],
+                    'text' => 'Requests ordered at ' . $facility . ', counted by their ordered date. Each one is in the patient\'s profile under Laboratory & X-ray.'],
             ],
             default => [
-                ['icon' => 'bi-clipboard2-pulse', 'label' => 'Consultations', 'text' => 'Consultations recorded at ' . $facility . ' (every status), counted by their consultation date. Each one is in the patient\'s profile; completed walk-in and follow-up visits are under the History tab.',
-                    'link' => $reports('consultation_reports.php', 'Open Consultation Reports')],
+                ['icon' => 'bi-clipboard2-pulse', 'label' => 'Consultations', 'text' => 'Consultations recorded at ' . $facility . ' (every status), counted by their consultation date. Each one is in the patient\'s profile; completed walk-in and follow-up visits are under the History tab.'],
             ],
         };
 
@@ -291,7 +286,7 @@ if (!function_exists('hc_reco_evidence')) {
                 'status' => $status,
             ],
             'generatedAt' => hc_risk_format_ts(hc_risk_now()),
-            'sources' => hc_reco_sources($riskType, $facility, $barangay, $linkable),
+            'sources' => hc_reco_sources($riskType, $facility, $barangay),
             'linkable' => $linkable,
         ];
         $loc = hc_reco_locator($in);
