@@ -120,48 +120,52 @@ $mhChartRows = fn (array $items) => max(1, min(10, count($items)));
         <div class="mhr-bar-box<?= $mhRich ? ' is-loading' : '' ?>" style="height:<?= ($mhRich ? 40 : 34) * $mhChartRows($cat['items']) + ($mhRich ? 56 : 30) ?>px;">
             <canvas id="mhChart-<?= $key ?>" aria-label="<?= htmlspecialchars($cat['label']) ?> by number of patients" role="img"></canvas>
         </div>
-        <?php if ($key === 'family'): ?>
-        <div class="mhr-fh">
-            <div class="mhr-fh-head">
-                <h3><i class="bi bi-diagram-3-fill"></i> Family History Breakdown by Relationship</h3>
-                <span class="mhr-info" tabindex="0" role="note" aria-label="A patient may have more than one relative with the same condition, so relationship counts can overlap and do not add up to the number of unique patients." data-tip="A patient may have more than one relative with the same condition, so relationship counts can overlap and do not add up to the number of unique patients."><i class="bi bi-info-circle"></i></span>
-            </div>
-            <div class="mhr-fh-list">
-                <?php foreach ($cat['items'] as $i => $item): ?>
-                <details class="mhr-fh-item" name="mhFamilyBreakdown" data-mh-family="<?= $i ?>">
-                    <summary>
-                        <span class="mhr-fh-rank"><?= $i + 1 ?></span>
-                        <span class="mhr-fh-main">
-                            <span class="mhr-fh-title">
-                                <span class="mhr-fh-name"><?= htmlspecialchars($item['label']) ?></span>
-                                <span class="mhr-fh-count"><?= number_format($item['patients']) ?> patient<?= $item['patients'] === 1 ? '' : 's' ?></span>
-                            </span>
-                            <span class="mhr-fh-tags">
-                                <?php foreach (array_slice($item['relations'], 0, 3, true) as $rel => $n): ?>
-                                <span class="mhr-fh-tag"><?= htmlspecialchars($rel) ?> <b><?= number_format($n) ?></b></span>
-                                <?php endforeach; ?>
-                            </span>
-                        </span>
-                        <i class="bi bi-chevron-down mhr-fh-chev" aria-hidden="true"></i>
-                    </summary>
-                    <table class="mhr-fh-table">
-                        <thead><tr><th>Family Relationship</th><th>Patient Count</th></tr></thead>
-                        <tbody>
-                            <?php foreach ($item['relations'] as $rel => $n): ?>
-                            <tr><td><?= htmlspecialchars($rel) ?></td><td><?= number_format($n) ?></td></tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </details>
-                <?php endforeach; ?>
-            </div>
-        </div>
-        <?php endif; ?>
         <?php endif; ?>
     </div>
     <?php endforeach; ?>
 </div>
 
+<?php if (isset($mhVisible['family']) && $mhCats['family']['items'] !== []): $mhFamily = $mhCats['family']['items']; ?>
+<div class="adm-card mhr-fh-card">
+    <div class="sad-card-header">
+        <div class="mhr-fh-head">
+            <h2><i class="bi bi-diagram-3-fill"></i> Family History Breakdown by Relationship</h2>
+            <span class="mhr-info" tabindex="0" role="note" aria-label="A patient may have more than one relative with the same condition, so relationship counts can overlap and do not add up to the number of unique patients." data-tip="A patient may have more than one relative with the same condition, so relationship counts can overlap and do not add up to the number of unique patients."><i class="bi bi-info-circle"></i></span>
+        </div>
+        <span class="mhr-card-note"><?= count($mhFamily) ?> condition<?= count($mhFamily) === 1 ? '' : 's' ?></span>
+    </div>
+    <div class="mhr-fh-list">
+        <?php foreach ($mhFamily as $i => $item): ?>
+        <details class="mhr-fh-item" name="mhFamilyBreakdown" data-mh-family="<?= $i ?>">
+            <summary>
+                <span class="mhr-fh-rank"><?= $i + 1 ?></span>
+                <span class="mhr-fh-title">
+                    <span class="mhr-fh-name"><?= htmlspecialchars($item['label']) ?></span>
+                    <span class="mhr-fh-count"><?= number_format($item['patients']) ?> patient<?= $item['patients'] === 1 ? '' : 's' ?></span>
+                </span>
+                <span class="mhr-fh-tags">
+                    <?php foreach (array_slice($item['relations'], 0, 3, true) as $rel => $n): ?>
+                    <span class="mhr-fh-tag"><?= htmlspecialchars($rel) ?> <b><?= number_format($n) ?></b></span>
+                    <?php endforeach; ?>
+                    <?php if (count($item['relations']) > 3): ?>
+                    <span class="mhr-fh-more">+<?= count($item['relations']) - 3 ?> more</span>
+                    <?php endif; ?>
+                </span>
+                <i class="bi bi-chevron-down mhr-fh-chev" aria-hidden="true"></i>
+            </summary>
+            <div class="mhr-fh-body">
+                <p class="mhr-fh-caption">Patients by family relationship</p>
+                <ul class="mhr-fh-grid">
+                    <?php foreach ($item['relations'] as $rel => $n): ?>
+                    <li><span><?= htmlspecialchars($rel) ?></span><b><?= number_format($n) ?></b></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+        </details>
+        <?php endforeach; ?>
+    </div>
+</div>
+<?php endif; ?>
 <?php foreach (['conditions' => 'Medical Conditions by Barangay', 'allergies' => 'Allergies by Barangay'] as $key => $title): if (!isset($mhVisible[$key])) continue; $cat = $mhCats[$key]; ?>
 <div class="adm-card mhr-barangay-card">
     <div class="sad-card-header">

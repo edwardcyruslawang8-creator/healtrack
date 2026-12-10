@@ -460,8 +460,9 @@ main.adm-main.adm-main-loading{ opacity: .55; pointer-events: none; transition: 
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
 }
-.mhr-grid-2{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 20px; align-items: start; }
+.mhr-grid-2{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 20px; }
 .mhr-grid-2 > *{ min-width: 0; }
+.mhr-grid-2 > .adm-card{ margin-bottom: 0; } /* grid gap + margin-bottom space the cards evenly */
 .mhr-card-note{ font-size: 12px; font-weight: 600; color: var(--adm-text-muted); white-space: nowrap; }
 .mhr-axis-label{ font-size: 11.5px; color: var(--adm-text-muted); margin-bottom: 6px; }
 .mhr-bar-box{ position: relative; width: 100%; }
@@ -482,10 +483,11 @@ main.adm-main.adm-main-loading{ opacity: .55; pointer-events: none; transition: 
 .mhr-empty-card{ text-align: center; color: var(--adm-text-muted); font-size: 13px; padding: 40px 20px; margin-bottom: 20px; }
 .mhr-empty-card i{ font-size: 28px; color: var(--adm-text-soft); }
 .mhr-empty-card p{ margin: 8px 0 0; }
-/* Past surgeries + family history cards: summary tiles, value-labelled
-   bars and the family relationship accordion. Cards keep their own
-   height (.mhr-grid-2 align-items: start). */
+/* Past surgeries + family history chart cards: summary tiles, value-labelled
+   bars. The two cards share a row height and the chart grows to fill
+   it, so neither card is left with an empty band. */
 .mhr-card-sub{ font-size: 12px; color: var(--adm-text-muted); margin: -6px 0 10px; }
+.mhr-rich-card .mhr-bar-box{ flex: 1 1 auto; }
 .mhr-bar-box.is-loading{
   border-radius: 10px;
   background: linear-gradient(90deg, var(--adm-hover-bg) 25%, var(--adm-border) 50%, var(--adm-hover-bg) 75%);
@@ -510,50 +512,61 @@ main.adm-main.adm-main-loading{ opacity: .55; pointer-events: none; transition: 
 .mhr-mini-value-text{ font-size: 13.5px; overflow-wrap: break-word; }
 .mhr-mini-sub{ font-size: 11px; color: var(--adm-text-muted); line-height: 1.3; }
 
-.mhr-fh{ margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--adm-border); }
-.mhr-fh-head{ display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.mhr-fh-head h3{ font-size: 13.5px; font-weight: 700; color: var(--adm-red-bright); margin: 0; display: flex; align-items: center; gap: 7px; }
+/* Family History Breakdown by Relationship: its own full-width card
+   below the charts, one accordion row per condition (rank | name +
+   count | top relationships | chevron), full breakdown in columns. */
+.mhr-fh-card{ margin-bottom: 20px; }
+.mhr-fh-head{ display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mhr-fh-head h2{ display: flex; align-items: center; gap: 8px; }
+.mhr-fh-head h2 i{ color: var(--adm-red-bright); }
 .mhr-info{ position: relative; color: var(--adm-text-muted); cursor: help; font-size: 13px; line-height: 1; outline: none; }
 .mhr-info:hover, .mhr-info:focus-visible{ color: var(--adm-red-bright); }
 .mhr-info::after{
-  content: attr(data-tip); position: absolute; z-index: 20; right: 50%; top: calc(100% + 8px); transform: translateX(50%);
-  width: 260px; padding: 8px 10px; border-radius: 8px; background: #1F2430; color: #fff;
+  content: attr(data-tip); position: absolute; z-index: 20; left: 50%; top: calc(100% + 8px); transform: translateX(-50%);
+  width: 280px; padding: 8px 10px; border-radius: 8px; background: #1F2430; color: #fff;
   font-size: 11.5px; font-weight: 500; line-height: 1.45; text-align: left; box-shadow: var(--adm-shadow-hover);
   opacity: 0; visibility: hidden; transition: opacity .15s;
 }
 .mhr-info:hover::after, .mhr-info:focus-visible::after{ opacity: 1; visibility: visible; }
 
-.mhr-fh-list{ display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; padding: 4px 8px 4px 4px; overscroll-behavior: contain; }
+.mhr-fh-list{ display: flex; flex-direction: column; gap: 8px; }
 .mhr-fh-item{ border: 1px solid var(--adm-border); border-radius: 12px; background: var(--adm-card); transition: border-color .15s, box-shadow .15s; }
 .mhr-fh-item[open]{ border-color: color-mix(in srgb, var(--adm-red-bright) 35%, var(--adm-border)); box-shadow: var(--adm-shadow); }
 .mhr-fh-item.is-flash{ box-shadow: 0 0 0 3px color-mix(in srgb, var(--adm-red-bright) 25%, transparent); }
-.mhr-fh-item summary{ display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; cursor: pointer; list-style: none; }
+.mhr-fh-item summary{
+  display: grid; grid-template-columns: 26px minmax(180px, 260px) minmax(0, 1fr) 16px; align-items: center; gap: 8px 14px;
+  padding: 10px 14px; cursor: pointer; list-style: none; border-radius: 12px;
+}
 .mhr-fh-item summary::-webkit-details-marker{ display: none; }
-.mhr-fh-item summary:hover{ background: var(--adm-hover-bg); border-radius: 12px; }
-.mhr-fh-item summary:focus-visible{ outline: 2px solid var(--adm-red-bright); outline-offset: 2px; border-radius: 12px; }
+.mhr-fh-item summary:hover{ background: var(--adm-hover-bg); }
+.mhr-fh-item[open] summary{ border-radius: 12px 12px 0 0; }
+.mhr-fh-item summary:focus-visible{ outline: 2px solid var(--adm-red-bright); outline-offset: 2px; }
 .mhr-fh-rank{
-  flex: 0 0 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--adm-red-bright) 10%, var(--adm-card)); color: var(--adm-red-bright);
 }
-.mhr-fh-main{ flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.mhr-fh-title{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.mhr-fh-title{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
 .mhr-fh-name{ font-size: 13px; font-weight: 700; color: var(--adm-text); overflow-wrap: break-word; }
-.mhr-fh-count{ font-size: 12px; font-weight: 600; color: var(--adm-blue); }
-.mhr-fh-tags{ display: flex; flex-wrap: wrap; gap: 5px; }
+.mhr-fh-count{ font-size: 12px; font-weight: 600; color: var(--adm-blue); white-space: nowrap; }
+.mhr-fh-tags{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .mhr-fh-tag{
-  font-size: 11px; padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+  font-size: 11.5px; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
   background: color-mix(in srgb, var(--adm-red-bright) 7%, var(--adm-card));
   border: 1px solid color-mix(in srgb, var(--adm-red-bright) 18%, var(--adm-card)); color: var(--adm-text);
 }
 .mhr-fh-tag b{ font-weight: 700; color: var(--adm-red-bright); margin-left: 2px; }
-.mhr-fh-chev{ flex: 0 0 auto; margin-top: 4px; color: var(--adm-text-muted); transition: transform .2s; }
+.mhr-fh-more{ font-size: 11.5px; color: var(--adm-text-muted); white-space: nowrap; }
+.mhr-fh-chev{ color: var(--adm-text-muted); transition: transform .2s; }
 .mhr-fh-item[open] .mhr-fh-chev{ transform: rotate(180deg); }
-.mhr-fh-table{ width: calc(100% - 24px); margin: 0 12px 12px; border-collapse: collapse; font-size: 12px; }
-.mhr-fh-table th{ text-align: left; font-size: 11px; font-weight: 700; color: var(--adm-text-muted); text-transform: uppercase; letter-spacing: .03em; padding: 6px 8px; border-bottom: 1px solid var(--adm-border); }
-.mhr-fh-table th:last-child, .mhr-fh-table td:last-child{ text-align: right; }
-.mhr-fh-table td{ padding: 6px 8px; color: var(--adm-text); border-bottom: 1px solid var(--adm-border); }
-.mhr-fh-table tr:last-child td{ border-bottom: 0; }
-.mhr-fh-table td:last-child{ font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.mhr-fh-body{ padding: 4px 14px 14px 54px; }
+.mhr-fh-caption{ font-size: 11px; font-weight: 700; color: var(--adm-text-muted); text-transform: uppercase; letter-spacing: .03em; margin: 0 0 6px; }
+.mhr-fh-grid{ list-style: none; margin: 0; padding: 0; columns: 3 220px; column-gap: 28px; }
+.mhr-fh-grid li{
+  display: flex; justify-content: space-between; gap: 12px; break-inside: avoid;
+  padding: 7px 2px; border-bottom: 1px solid var(--adm-border); font-size: 12.5px; color: var(--adm-text);
+}
+.mhr-fh-grid li b{ font-weight: 700; font-variant-numeric: tabular-nums; }
 .mhr-barangay-card{ margin-bottom: 20px; }
 .mhr-barangay-grid{ display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; align-items: start; }
 .mhr-barangay-grid > *{ min-width: 0; }
@@ -566,11 +579,16 @@ main.adm-main.adm-main-loading{ opacity: .55; pointer-events: none; transition: 
   .mhr-kpi-row{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mhr-grid-2, .mhr-barangay-grid{ grid-template-columns: 1fr; }
 }
+@media (max-width: 767.98px){
+  .mhr-fh-item summary{ grid-template-columns: 26px minmax(0, 1fr) 16px; }
+  .mhr-fh-tags{ grid-column: 2 / 3; grid-row: 2; }
+  .mhr-fh-chev{ grid-column: 3; grid-row: 1; }
+}
 @media (max-width: 575.98px){
   .mhr-kpi-row{ grid-template-columns: 1fr; }
   .mhr-mini-stats{ grid-template-columns: 1fr; }
-  .mhr-fh-list{ max-height: 360px; }
-  .mhr-info::after{ width: 220px; right: 0; transform: none; }
+  .mhr-info::after{ width: 230px; left: auto; right: -8px; transform: none; }
+  .mhr-fh-body{ padding-left: 14px; }
 }
 
 /* =============================================================

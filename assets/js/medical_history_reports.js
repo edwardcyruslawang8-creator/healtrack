@@ -79,7 +79,7 @@ function initReportPageCharts() {
         const item = document.querySelector('.mhr-fh-item[data-mh-family="' + index + '"]');
         if (!item) return;
         item.open = true;
-        item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        item.scrollIntoView({ behavior: 'smooth', block: 'center' });
         item.classList.add('is-flash');
         setTimeout(function () { item.classList.remove('is-flash'); }, 1200);
     }
