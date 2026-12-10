@@ -9,7 +9,7 @@
  * api/get-recommendation-evidence.php: which module the data comes from,
  * where each source record can be opened in HEALTrack, how the
  * number was calculated, which diseases / complaints make it up, and the
- * source records themselves (no patient names).
+ * source records themselves.
  */
 ?>
 <div class="modal fade rah-modal rev-modal" id="recoEvidenceModal" tabindex="-1" aria-labelledby="recoEvidenceTitle" aria-hidden="true"

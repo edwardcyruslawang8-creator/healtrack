@@ -18,9 +18,8 @@
  *   - calc:     the inputs, the rule that fired, a recomputed-vs-stored
  *               check, and today's reading
  *   - records:  the individual source records (date, record reference,
- *               what was recorded, and where to open it in HEALTrack:
- *               screen path, plus a link for a sub-admin) — never
- *               patient names
+ *               what was recorded, and where to find it in HEALTrack:
+ *               Patient Management › <patient name> › tab)
  *   - diseases: which diseases / complaints make up the numbers
  *
  * Everything is rebuilt AS OF the evaluation the recommendation's numbers
@@ -28,7 +27,8 @@
  * the recommendation of its last at-risk evaluation, so showing today's
  * data alone would not explain it. Today's reading is shown next to it.
  *
- * Staff-only (admin/subadmin). Patient names are never returned.
+ * Staff-only (admin/subadmin): the records' "where to find it" path names
+ * the patient so staff can look the record up and check it.
  * =====================================================================
  */
 
@@ -130,18 +130,22 @@ if (!function_exists('hc_reco_days')) {
 
 if (!function_exists('hc_reco_locator')) {
     /**
-     * "Where can this record be found in HEALTrack?" — the screen path
-     * to each source record, plus a direct link for a sub-admin (the
-     * patient pages are sub-admin pages; they still run their own
-     * patient-consent check, so a link never bypasses it). An admin gets
-     * the path only.
+     * "Where can this record be found in HEALTrack?" — the screen path to
+     * each source record, by the patient's name: Patient Management ›
+     * <patient> › History (or Laboratory & X-ray), plus the record's own
+     * reference so staff can look it up and check it.
      *
      * @return array{consultation: callable, record: callable, lab: callable, xray: callable}
      */
-    function hc_reco_locator(array $in, bool $linkable): array
+    function hc_reco_locator(array $in): array
     {
         $types = hc_consultation_type_meta();
-        $href = fn (string $page, array $q) => $linkable ? BASE_URL . '/subadmin/' . $page . '?' . http_build_query($q) : null;
+        $names = array_column(hc_get_all_patients_summary(), 'name', 'id');
+        $path = function (string $patientId, string $tab = '') use ($names): string {
+            $name = trim((string) ($names[$patientId] ?? ''));
+
+            return 'Patient Management › ' . ($name !== '' ? $name : 'Patient (name not on record)') . ($tab !== '' ? ' › ' . $tab : '');
+        };
 
         // Medical records (diagnoses) are saved with their consultation:
         // same patient, same day. Index consultations to point to it.
@@ -154,49 +158,38 @@ if (!function_exists('hc_reco_locator')) {
             }
         }
 
-        $consultation = function (array $c) use ($types, $href): array {
+        $consultation = function (array $c) use ($types, $path): array {
             $day = substr((string) $c['dateTime'], 0, 10);
             $code = $c['consultationCode'] !== '' ? $c['consultationCode'] : hc_reco_short_ref($c['id']);
             $typeLabel = $types[$c['consultationType']]['label'] ?? $c['consultationType'];
             if ($c['status'] === 'completed' && in_array($c['consultationType'], ['walk_in', 'follow_up'], true)) {
-                return [
-                    'path' => 'Patient Management › Patient Profile › History',
-                    'note' => $code . ' · ' . $typeLabel . ' · ' . hc_reco_fmt_date($day, true),
-                    'href' => $href('history.php', ['id' => $c['patientId'], 'hisType' => $typeLabel, 'hisFrom' => $day, 'hisTo' => $day]),
-                ];
+                return ['path' => $path($c['patientId'], 'History'), 'note' => $code . ' · ' . $typeLabel . ' · ' . hc_reco_fmt_date($day, true)];
             }
 
             return [
-                'path' => 'Patient Management › Patient Profile',
+                'path' => $path($c['patientId']),
                 'note' => $code . ' · ' . $typeLabel . ' · ' . ucfirst((string) $c['status'])
                     . ($c['status'] !== 'completed' ? ' (not yet in History, which lists completed visits)' : ' (History lists walk-in and follow-up visits only)'),
-                'href' => $href('patient_profile.php', ['id' => $c['patientId']]),
             ];
         };
 
         return [
             'consultation' => $consultation,
-            'record' => function (string $patientId, string $day) use ($byPatientDay, $consultation, $href): array {
+            'record' => function (string $patientId, string $day) use ($byPatientDay, $consultation, $path): array {
                 $c = $byPatientDay[$patientId . '|' . $day] ?? null;
-                if ($c !== null) {
-                    return $consultation($c);
-                }
 
-                return [
-                    'path' => 'Patient Management › Patient Profile › Overview',
+                return $c !== null ? $consultation($c) : [
+                    'path' => $path($patientId, 'Overview'),
                     'note' => 'Consultation record of ' . hc_reco_fmt_date($day, true),
-                    'href' => $href('patient_profile.php', ['id' => $patientId]),
                 ];
             },
             'lab' => fn (array $d) => [
-                'path' => 'Patient Management › Patient Profile › Laboratory & X-ray',
+                'path' => $path((string) ($d['fields']['patientId'] ?? ''), 'Laboratory & X-ray'),
                 'note' => (string) ($d['fields']['testName'] ?? 'Laboratory request'),
-                'href' => $href('laboratory_result_details.php', ['id' => $d['fields']['patientId'] ?? '', 'recordId' => $d['id'], 'type' => 'lab']),
             ],
             'xray' => fn (array $d) => [
-                'path' => 'Patient Management › Patient Profile › Laboratory & X-ray',
+                'path' => $path((string) ($d['fields']['patientId'] ?? ''), 'Laboratory & X-ray'),
                 'note' => (string) ($d['fields']['examName'] ?? 'X-ray request'),
-                'href' => $href('laboratory_result_details.php', ['id' => $d['fields']['patientId'] ?? '', 'recordId' => $d['id'], 'type' => 'xray']),
             ],
         ];
     }
@@ -301,7 +294,7 @@ if (!function_exists('hc_reco_evidence')) {
             'sources' => hc_reco_sources($riskType, $facility, $barangay, $linkable),
             'linkable' => $linkable,
         ];
-        $loc = hc_reco_locator($in, $linkable);
+        $loc = hc_reco_locator($in);
 
         return $base + match ($riskType) {
             'disease_cluster' => hc_reco_evidence_disease($alert, $in, $barangay, $basis, $today, $loc),

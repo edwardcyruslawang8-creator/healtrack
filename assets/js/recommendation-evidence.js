@@ -6,8 +6,8 @@
    Opened by any "View evidence & data source" button
    (includes/shared/_reco_evidence_btn.php). Shows, for one
    recommendation: which HEALTrack module the data comes from, every
-   source record with WHERE to open it in HEALTrack (screen path, and
-   a direct link for a sub-admin), the calculation and the rule, a
+   source record with WHERE to find it in HEALTrack (Patient Management ›
+   patient name › tab), the calculation and the rule, a
    recomputed-vs-stored check, the diseases / complaints behind the
    number and the daily series.
 
@@ -153,20 +153,18 @@
     function renderRecords(modal, d) {
         var r = d.records;
         q(modal, '.rev-rec-title').textContent = r.title;
-        q(modal, '.rev-rec-hint').textContent = d.linkable
-            ? 'Each record shows where it is found in HEALTrack. "Open" goes straight to it (the patient\'s consent rules still apply).'
-            : 'Each record shows where it is found in HEALTrack. These patient screens are opened from the facility\'s sub-admin account.';
+        q(modal, '.rev-rec-hint').textContent = 'Each record shows where it is found in HEALTrack: open Patient Management, search the patient, then the tab shown, and look for the record reference.';
         q(modal, '.rev-records thead').innerHTML = '<tr>' + r.columns.concat(['Where to find it in HEALTrack']).map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr>';
         q(modal, '.rev-records tbody').innerHTML = r.rows.length ? r.rows.map(function (x) {
             var w = x.where || {};
             return '<tr><td>' + esc(x.date) + '</td><td class="rev-ref">' + esc(x.ref) + '</td><td>' + esc(x.detail || '—') + '</td><td>' + esc(x.tag || '—') + '</td>' +
                 '<td class="rev-where"><span class="rev-path">' + esc(w.path || '—') + '</span>' +
                 (w.note ? '<span class="rev-where-note">' + esc(w.note) + '</span>' : '') +
-                (w.href ? linkHtml(w.href, 'Open') : '') + '</td></tr>';
+                '</td></tr>';
         }).join('') : '<tr><td colspan="' + (r.columns.length + 1) + '" class="rev-empty">No records in this window.</td></tr>';
         q(modal, '.rev-rec-foot').textContent = r.total + ' record(s) counted' +
             (r.total > r.rows.length ? ' — showing the latest ' + r.rows.length : '') +
-            '. Patient names are not shown here.';
+            '.';
         q(modal, '.rev-foot').textContent = 'Evidence generated ' + d.generatedAt + ' (Philippine Standard Time) from the same records and rules that produced this recommendation.';
     }
 

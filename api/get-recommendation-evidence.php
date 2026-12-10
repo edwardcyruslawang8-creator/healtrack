@@ -11,7 +11,8 @@
  * Access mirrors api/get-risk-alert-history.php:
  *   - admin:    any facility's alerts
  *   - subadmin: only alerts of their OWN facility
- * No patient names are returned.
+ * Each source record's "where to find it" path names the patient (staff
+ * only) so the record can be looked up and checked.
  * =====================================================================
  */
 
@@ -61,8 +62,8 @@ if ($role === 'subadmin') {
     }
 }
 
-// Links to the patient pages only for a sub-admin: those are sub-admin
-// pages (they still run their own patient-consent check).
+// Report-page links in the sources panel only for a sub-admin: those are
+// sub-admin pages.
 $evidence = hc_reco_evidence($alert, $role === 'subadmin');
 if (isset($evidence['error'])) {
     http_response_code(422);
