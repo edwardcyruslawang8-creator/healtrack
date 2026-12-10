@@ -59,12 +59,16 @@ document.addEventListener('DOMContentLoaded', function () {
     })();
 
     // ---------------------------------------------------------------
-    // Seasonal Patterns bar chart — true calendar-month totals (every
-    // real year on record merged), set inline as window.GIS_SEASONAL —
-    // see includes/shared/predictive_analytics_core.php's
-    // hc_gis_seasonal_overview() header comment. Independent of the
-    // Health Trend chart above (that one's a rolling window; this one
-    // never changes with the date-range dropdown).
+    // Seasonal Patterns bar chart + Geographical Case Distribution —
+    // set inline as window.GIS_SEASONAL (includes/shared/gis_seasonal_card.php,
+    // hc_gis_seasonal_overview()). The chart answers WHEN cases were
+    // recorded; clicking a month's bar selects that month (for the chosen
+    // disease and year, or every year merged) and announces it with a
+    // 'gis:period-select' event, which the map below listens for to show
+    // WHERE those same cases were recorded. Every number comes from
+    // GIS_SEASONAL.distribution — one server-side pass over the same case
+    // list as the bars, so a bar and its barangay breakdown always agree.
+    // Barangay counts of 1-2 arrive already masked (null) from the server.
     // ---------------------------------------------------------------
     (function renderSeasonalChart() {
         const canvas = document.getElementById('seasonalChart');
@@ -75,13 +79,58 @@ document.addEventListener('DOMContentLoaded', function () {
         const gridColor = rootStyle.getPropertyValue('--border-soft').trim() || '#ECEDF3';
         const tickColor = rootStyle.getPropertyValue('--text-muted').trim() || '#6B7280';
 
+        const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        const BAR = '#1A73E8';
+        const BAR_DIM = '#1A73E859';
+        const BAR_SELECTED = '#7A1212'; // HEALTrack maroon
+        const COVERED_COUNT = 11;
+        const dist = seasonal.distribution || {};
+        const threshold = seasonal.smallCountThreshold || 2;
+
+        const diseaseSelect = document.getElementById('seasonalDiseaseSelect');
+        const yearSelect = document.getElementById('seasonalYearSelect');
+        const caption = document.getElementById('seasonalChartCaption');
+        const compareList = document.getElementById('seasonalCompareList');
+        const limitNote = document.getElementById('seasonalLimitNote');
+        const panel = document.getElementById('geoDistPanel');
+
+        let category = diseaseSelect ? diseaseSelect.value : seasonal.topCategory;
+        let yearKey = yearSelect ? yearSelect.value : 'all';
+        let selectedMonth = null; // 1-12
+
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+            });
+        }
+        function cellFor(month) {
+            const byYear = dist[category] && dist[category][yearKey];
+            return (byYear && byYear[month]) || { total: 0, unmapped: 0, affected: 0, barangays: {} };
+        }
+        function monthlyTotals() {
+            const out = [];
+            for (let m = 1; m <= 12; m++) out.push(cellFor(m).total);
+            return out;
+        }
+        function periodLabel(month) {
+            return yearKey === 'all' ? MONTHS[month - 1] + ' (all years)' : MONTHS[month - 1] + ' ' + yearKey;
+        }
+        function barColors() {
+            const colors = [];
+            for (let m = 1; m <= 12; m++) {
+                colors.push(selectedMonth === null ? BAR : (m === selectedMonth ? BAR_SELECTED : BAR_DIM));
+            }
+            return colors;
+        }
+
         const chart = new Chart(canvas, {
             type: 'bar',
             data: {
                 labels: seasonal.monthlyLabels,
                 datasets: [{
-                    data: seasonal.topCategoryMonthly,
-                    backgroundColor: '#1A73E8',
+                    data: monthlyTotals(),
+                    backgroundColor: barColors(),
+                    hoverBackgroundColor: BAR_SELECTED,
                     borderRadius: 4,
                     maxBarThickness: 22,
                 }],
@@ -89,7 +138,37 @@ document.addEventListener('DOMContentLoaded', function () {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
+                // Whole column is the hit area, so a short (or empty) month
+                // is as easy to select as a tall one.
+                interaction: { mode: 'index', intersect: false },
+                onHover: function (evt, elements) {
+                    evt.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+                },
+                onClick: function (evt, elements) {
+                    if (!elements.length) return;
+                    const month = elements[0].index + 1;
+                    selectedMonth = selectedMonth === month ? null : month;
+                    refresh();
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        displayColors: false,
+                        callbacks: {
+                            title: function (items) { return periodLabel(items[0].dataIndex + 1); },
+                            label: function (item) {
+                                const c = cellFor(item.dataIndex + 1);
+                                return [
+                                    'Reported cases: ' + c.total,
+                                    'Affected barangays: ' + c.affected + ' / ' + COVERED_COUNT,
+                                ];
+                            },
+                            footer: function (items) {
+                                return selectedMonth === items[0].dataIndex + 1 ? 'Click again to clear' : 'Click to map these cases';
+                            },
+                        },
+                    },
+                },
                 scales: {
                     y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, precision: 0 } },
                     x: { grid: { display: false }, ticks: { color: tickColor } },
@@ -97,39 +176,150 @@ document.addEventListener('DOMContentLoaded', function () {
             },
         });
 
-        // Real "View: [disease]" dropdown (hc_gis_seasonal_overview()'s
-        // own categoryMonthly, every real GIS-eligible disease's
-        // 12-month breakdown, retrieved dynamically from the Disease
-        // Registry and already sent inline — this just swaps which one
-        // the SAME chart renders, client-side, no extra request).
-        const select = document.getElementById('seasonalDiseaseSelect');
-        const caption = document.getElementById('seasonalChartCaption');
-        const compareList = document.getElementById('seasonalCompareList');
-        if (select && seasonal.categoryMonthly) {
-            select.addEventListener('change', function () {
-                const category = select.value;
-                const monthly = seasonal.categoryMonthly[category];
-                if (!monthly) return;
-                chart.data.datasets[0].data = monthly;
-                chart.update();
-                const escaped = category.replace(/[&<>"]/g, function (ch) {
-                    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch];
-                });
-                if (caption) {
-                    caption.innerHTML = 'Monthly case totals for <strong>' + escaped + '</strong>, every year on record.';
-                }
-                if (compareList && seasonal.seasonCompare) {
-                    const sc = seasonal.seasonCompare.find(function (s) { return s.category === category; });
-                    compareList.innerHTML = sc
-                        ? ('<div class="disease-rank-row">'
-                            + '<span class="disease-name">' + escaped + '</span>'
-                            + '<span class="disease-cases" title="Rainy season (Jun-Nov)"><i class="bi bi-cloud-rain-fill"></i> ' + sc.rainy + '</span>'
-                            + '<span class="disease-cases" title="Dry season (Dec-May)"><i class="bi bi-sun-fill"></i> ' + sc.dry + '</span>'
-                            + '</div>')
-                        : '';
+        function renderCaption() {
+            if (!caption) return;
+            caption.innerHTML = 'Monthly case totals for <strong>' + esc(category) + '</strong>, '
+                + (yearKey === 'all' ? 'every year on record.' : 'in ' + esc(yearKey) + '.');
+        }
+
+        // Rainy (Jun-Nov) vs dry (Dec-May) — summed from the bars shown.
+        function renderCompare(totals) {
+            if (!compareList) return;
+            let rainy = 0;
+            let dry = 0;
+            totals.forEach(function (n, i) { if (i >= 5 && i <= 10) rainy += n; else dry += n; });
+            compareList.innerHTML = '<div class="disease-rank-row">'
+                + '<span class="disease-name">' + esc(category) + '</span>'
+                + '<span class="disease-cases" title="Rainy season (Jun-Nov)"><i class="bi bi-cloud-rain-fill"></i> ' + rainy + '</span>'
+                + '<span class="disease-cases" title="Dry season (Dec-May)"><i class="bi bi-sun-fill"></i> ' + dry + '</span>'
+                + '</div>';
+        }
+
+        // Be honest about how much history there is behind the bars.
+        function renderLimitNote() {
+            if (!limitNote) return;
+            const years = (seasonal.categoryYears && seasonal.categoryYears[category]) || [];
+            let text = '';
+            if (yearKey !== 'all') {
+                text = 'Showing ' + yearKey + ' only — one year of occurrences, not a recurring seasonal pattern.';
+            } else if (years.length < 2) {
+                text = (years.length ? 'Only ' + years[0] + ' has' : 'There are no') + ' recorded ' + category
+                    + ' cases on file, so these bars show when cases occurred — not yet a confirmed recurring seasonal pattern.';
+            }
+            limitNote.hidden = text === '';
+            limitNote.innerHTML = text ? '<i class="bi bi-exclamation-circle"></i> ' + esc(text) : '';
+        }
+
+        function pct(n, total) {
+            return total > 0 ? (n / total * 100).toFixed(2) + '%' : '—';
+        }
+
+        function renderDistribution(cell) {
+            if (!panel) return;
+            if (selectedMonth === null) {
+                panel.hidden = true;
+                return;
+            }
+            const total = cell.total;
+            const mapped = total - cell.unmapped;
+            document.getElementById('geoDistMeta').innerHTML =
+                '<span><span class="geo-dist-label">Disease</span>' + esc(category) + '</span>'
+                + '<span><span class="geo-dist-label">Period</span>' + esc(periodLabel(selectedMonth)) + '</span>';
+            document.getElementById('geoDistStats').innerHTML = [
+                ['Total reported', total],
+                ['Mapped', mapped],
+                ['Unmapped', cell.unmapped],
+                ['Affected barangays', cell.affected + ' / ' + COVERED_COUNT],
+            ].map(function (s) {
+                return '<div class="geo-dist-stat"><span class="geo-dist-stat-value">' + s[1] + '</span><span class="geo-dist-stat-label">' + s[0] + '</span></div>';
+            }).join('');
+
+            const body = document.getElementById('geoDistBody');
+            const names = Object.keys(cell.barangays || {});
+            let anyMasked = false;
+            let rows = names.map(function (name) {
+                const n = cell.barangays[name];
+                if (n === null) anyMasked = true;
+                return '<tr class="geo-dist-row" tabindex="0" role="button" data-barangay="' + esc(name) + '" title="Show ' + esc(name) + ' on the map">'
+                    + '<td><i class="bi bi-geo-alt-fill"></i> ' + esc(name) + '</td>'
+                    + '<td class="num">' + (n === null ? '&lt;' + (threshold + 1) : n) + '</td>'
+                    + '<td class="num">' + (n === null ? '—' : pct(n, total)) + '</td></tr>';
+            }).join('');
+            if (cell.unmapped > 0) {
+                rows += '<tr class="geo-dist-unmapped"><td><i class="bi bi-question-circle"></i> Unmapped Cases</td>'
+                    + '<td class="num">' + cell.unmapped + '</td><td class="num">' + pct(cell.unmapped, total) + '</td></tr>';
+            }
+            if (total === 0) {
+                rows = '<tr><td colspan="3" class="geo-dist-empty">No ' + esc(category) + ' cases were recorded in this period.</td></tr>';
+            }
+            body.innerHTML = rows;
+            document.getElementById('geoDistFoot').innerHTML = total > 0
+                ? '<tr><td>Total</td><td class="num">' + total + '</td><td class="num">100%</td></tr>'
+                : '';
+
+            const notes = [];
+            if (anyMasked) notes.push('Counts of 1–' + threshold + ' are shown as “&lt;' + (threshold + 1) + '” to protect patient privacy; their percentages are withheld.');
+            if (cell.unmapped > 0) notes.push('Unmapped cases have a missing or unrecognized barangay on the patient record. They count toward the total but are not placed on the map.');
+            if (names.length) notes.push('Select a barangay to locate it on the map.');
+            document.getElementById('geoDistNote').innerHTML = notes.join(' ');
+            panel.hidden = false;
+        }
+
+        function refresh() {
+            const totals = monthlyTotals();
+            chart.data.datasets[0].data = totals;
+            chart.data.datasets[0].backgroundColor = barColors();
+            chart.update();
+            renderCaption();
+            renderCompare(totals);
+            renderLimitNote();
+
+            const cell = selectedMonth === null ? null : cellFor(selectedMonth);
+            renderDistribution(cell);
+            document.dispatchEvent(new CustomEvent('gis:period-select', {
+                detail: selectedMonth === null ? null : {
+                    category: category,
+                    yearKey: yearKey,
+                    month: selectedMonth,
+                    periodLabel: periodLabel(selectedMonth),
+                    cell: cell,
+                },
+            }));
+        }
+
+        if (diseaseSelect) {
+            diseaseSelect.addEventListener('change', function () { category = diseaseSelect.value; refresh(); });
+        }
+        if (yearSelect) {
+            yearSelect.addEventListener('change', function () { yearKey = yearSelect.value; refresh(); });
+        }
+        const clearBtn = document.getElementById('geoDistClear');
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function () { selectedMonth = null; refresh(); });
+        }
+        // The map's own "Clear" button asks for the same thing.
+        document.addEventListener('gis:period-clear-request', function () {
+            if (selectedMonth !== null) { selectedMonth = null; refresh(); }
+        });
+
+        // Barangay row -> focus it on the map.
+        if (panel) {
+            const focusRow = function (row) {
+                if (!row) return;
+                document.dispatchEvent(new CustomEvent('gis:focus-barangay', { detail: { name: row.getAttribute('data-barangay') } }));
+            };
+            panel.addEventListener('click', function (e) { focusRow(e.target.closest('.geo-dist-row')); });
+            panel.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    const row = e.target.closest('.geo-dist-row');
+                    if (row) { e.preventDefault(); focusRow(row); }
                 }
             });
         }
+
+        renderCaption();
+        renderCompare(monthlyTotals());
+        renderLimitNote();
     })();
 
     const mapEl = document.getElementById('gisMap');
@@ -271,6 +461,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     let initialBounds = null;
     const barangayLayers = {}; // real barangay name -> its Leaflet layer, filled in once the GeoJSON below loads
+    const barangayMarkers = {}; // real barangay name -> its centroid marker
 
     // ---------------------------------------------------------------
     // Every real pinned facility's own marker — added immediately (not
@@ -496,6 +687,74 @@ document.addEventListener('DOMContentLoaded', function () {
         return head + hcDiseaseBreakdown(p.diseases);
     }
 
+    // ---------------------------------------------------------------
+    // Seasonal Patterns month view — when a bar is selected (the
+    // 'gis:period-select' event from the chart above), every barangay is
+    // re-coloured and re-labelled from THAT month's real per-barangay
+    // counts instead of the date-range window. Same 5 intensity tiers as
+    // hc_gis_intensity_meta() server-side. A masked count (null, 1-2
+    // cases) is coloured as Low, which is what 1-2 cases is.
+    // ---------------------------------------------------------------
+    let periodView = null; // the event's detail, or null = normal date-range view
+    function hcIntensity(cases) {
+        if (cases >= 76) return { label: 'Very High', color: '#6B0F0F' };
+        if (cases >= 51) return { label: 'High', color: '#A31D1D' };
+        if (cases >= 26) return { label: 'Moderate', color: '#D9534F' };
+        if (cases >= 1) return { label: 'Low', color: '#F2A7A3' };
+        return { label: 'No Cases', color: '#9CA3AF' };
+    }
+    function hcPeriodProps(base, view) {
+        const counts = (view.cell && view.cell.barangays) || {};
+        const hasCases = Object.prototype.hasOwnProperty.call(counts, base.name);
+        const n = hasCases ? counts[base.name] : 0;
+        const masked = hasCases && n === null;
+        const meta = hcIntensity(masked ? 1 : n);
+        return Object.assign({}, base, {
+            cases: masked ? null : n,
+            hasCases: hasCases,
+            masked: masked,
+            intensity: meta.label,
+            color: meta.color,
+            period: view,
+        });
+    }
+    function hcPeriodCountText(p) {
+        return p.masked ? '&lt;3' : String(p.cases);
+    }
+    function hcPeriodInfoHtml(p) {
+        const v = p.period;
+        const total = v.cell ? v.cell.total : 0;
+        const share = p.masked ? 'withheld (small count)' : (total > 0 ? (p.cases / total * 100).toFixed(2) + '% of ' + total + ' cases' : '—');
+        const row = function (label, value) {
+            return '<li><span class="bht-disease-name">' + label + '</span><span class="bht-disease-count">' + value + '</span></li>';
+        };
+        return '<div class="bht-name">' + hcEsc(p.name) + '</div>'
+            + '<div class="bht-cases">' + hcEsc(v.category) + ' &middot; ' + hcEsc(v.periodLabel) + '</div>'
+            + '<ul class="bht-disease-list">'
+            + row('Recorded cases', hcPeriodCountText(p))
+            + row('Share of total', share)
+            + row('Intensity', p.intensity)
+            + '</ul>'
+            + (p.hasCases ? '' : '<div class="bht-no-cases">No recorded ' + hcEsc(v.category) + ' cases here in this period.</div>');
+    }
+    function hcInfoHtml(p) {
+        return p.period ? hcPeriodInfoHtml(p) : hcBarangayInfoHtml(p);
+    }
+    function hcMarkerIcon(p) {
+        const hasCases = p.hasCases !== undefined ? p.hasCases : p.cases > 0;
+        return L.divIcon({
+            className: '',
+            html: '<div class="barangay-marker' + (hasCases ? '' : ' is-empty') + '" style="--tier:' + p.color + '"><i class="bi bi-house-door-fill"></i></div>',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+        });
+    }
+    function hcMarkerLabel(p) {
+        const n = p.period ? hcPeriodCountText(p) : p.cases;
+        const plural = p.masked || p.cases !== 1;
+        return '<div class="bl-name">' + hcEsc(p.name) + '</div><div class="bl-cases">' + n + ' disease case' + (plural ? 's' : '') + '</div>';
+    }
+
     // Choropleth style — the fill color is the server's real intensity
     // tier (hc_gis_intensity_meta(), a maroon ramp that darkens as cases
     // rise); a barangay with 0 cases keeps only a faint neutral tint so
@@ -511,7 +770,8 @@ document.addEventListener('DOMContentLoaded', function () {
         strong: [2, 0.25],
     };
     function hcBarangayStyle(p, emphasis) {
-        const baseFill = p.cases > 0 ? 0.6 : 0.08;
+        const hasCases = p.hasCases !== undefined ? p.hasCases : p.cases > 0;
+        const baseFill = hasCases ? 0.6 : 0.08;
         const [extraWeight, extraFill] = EMPHASIS[emphasis] || [0, 0];
         return {
             color: BOUNDARY_COLOR,
@@ -584,6 +844,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 onEachFeature: function (feature, layer) {
                     const p = feature.properties;
                     barangayLayers[p.name] = layer;
+                    layer.hcBase = p; // the date-range view's own data, restored when a Seasonal month is cleared
 
                     // Extra top-right padding so an auto-panned popup clears the
                     // Legend button + control column in that corner.
@@ -669,21 +930,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 // White badge ringed in the barangay's intensity color
                 // (gray when it has no cases) — small enough not to cover
                 // its own label, boundary lines or neighbouring labels.
-                const icon = L.divIcon({
-                    className: '',
-                    html: '<div class="barangay-marker' + (p.cases > 0 ? '' : ' is-empty') + '" style="--tier:' + p.color + '"><i class="bi bi-house-door-fill"></i></div>',
-                    iconSize: [24, 24],
-                    iconAnchor: [12, 12],
-                });
-
-                const marker = L.marker([lat, lng], { icon: icon }).addTo(map);
+                const marker = L.marker([lat, lng], { icon: hcMarkerIcon(p) }).addTo(map);
+                barangayMarkers[p.name] = marker;
                 // Kept short ("disease cases", no period repeated) since
                 // this label is permanently on-screen for every barangay
                 // at once — the full "(last 3 months)" wording lives in
                 // the hover tooltip/popup instead, which only show one at
                 // a time.
                 marker.bindTooltip(
-                    '<div class="bl-name">' + p.name + '</div><div class="bl-cases">' + p.cases + ' disease case' + (p.cases === 1 ? '' : 's') + '</div>',
+                    hcMarkerLabel(p),
                     {
                         permanent: true,
                         direction: 'bottom',
@@ -720,10 +975,92 @@ document.addEventListener('DOMContentLoaded', function () {
                     hcHoverEnd(layer);
                 });
             });
+
+            // A Seasonal month may have been selected before the map finished loading.
+            if (periodView) hcApplyView(false);
         })
         .catch(function (err) {
             console.error('Could not load barangay GeoJSON:', err);
         });
+
+    // ---------------------------------------------------------------
+    // Seasonal Patterns <-> map. The map has no month filter of its own
+    // (only the rolling date-range dropdown), so a selected month
+    // temporarily replaces that view, announced by a banner on the map
+    // with a Clear button; clearing restores the date-range view exactly.
+    // ---------------------------------------------------------------
+    const periodBanner = document.createElement('div');
+    periodBanner.className = 'gis-period-banner';
+    periodBanner.hidden = true;
+    mapEl.parentElement.appendChild(periodBanner);
+    L.DomEvent.disableClickPropagation(periodBanner);
+
+    function hcRenderBanner() {
+        if (!periodView) {
+            periodBanner.hidden = true;
+            periodBanner.innerHTML = '';
+            return;
+        }
+        const v = periodView;
+        periodBanner.hidden = false;
+        periodBanner.innerHTML = '<i class="bi bi-calendar3-week"></i>'
+            + '<span>Showing <strong>' + hcEsc(v.category) + '</strong> &middot; <strong>' + hcEsc(v.periodLabel) + '</strong>'
+            + ' &middot; ' + (v.cell ? v.cell.total : 0) + ' case' + ((v.cell && v.cell.total === 1) ? '' : 's')
+            + '<span class="gis-period-sub">Selected in Seasonal Patterns' + (gisRangeLabel ? ' — replaces the ' + hcEsc(gisRangeLabel) + ' view' : '') + '</span></span>'
+            + '<button type="button" class="gis-period-clear" aria-label="Clear the selected month"><i class="bi bi-x-lg"></i> Clear</button>';
+        periodBanner.querySelector('.gis-period-clear').addEventListener('click', function () {
+            document.dispatchEvent(new CustomEvent('gis:period-clear-request'));
+        });
+    }
+
+    function hcApplyView(fit) {
+        const affected = [];
+        Object.keys(barangayLayers).forEach(function (name) {
+            const layer = barangayLayers[name];
+            const p = periodView ? hcPeriodProps(layer.hcBase, periodView) : layer.hcBase;
+            layer.feature.properties = p;
+            layer.setPopupContent(hcInfoHtml(p));
+            layer.setTooltipContent(hcInfoHtml(p));
+            hcRestyle(layer);
+            if (p.hasCases) affected.push(layer);
+            const marker = barangayMarkers[name];
+            if (marker) {
+                marker.setIcon(hcMarkerIcon(p));
+                marker.setTooltipContent(hcMarkerLabel(p));
+            }
+        });
+        hcRenderBanner();
+        if (fit === false) return;
+        // Bring the affected barangays into view; back to the default view otherwise.
+        if (periodView && affected.length) {
+            const bounds = L.latLngBounds([]);
+            affected.forEach(function (layer) {
+                const c = layer.hcBase.centroid;
+                bounds.extend([c[1], c[0]]);
+            });
+            map.fitBounds(bounds, { padding: [60, 60], maxZoom: 15 });
+        } else if (initialBounds) {
+            map.fitBounds(initialBounds, { padding: [30, 30] });
+        }
+    }
+
+    document.addEventListener('gis:period-select', function (e) {
+        periodView = e.detail;
+        map.closePopup();
+        if (Object.keys(barangayLayers).length) hcApplyView(true);
+        else hcRenderBanner();
+    });
+
+    // A barangay row in the Geographical Case Distribution table.
+    document.addEventListener('gis:focus-barangay', function (e) {
+        const name = e.detail && e.detail.name;
+        if (!name || !barangayLayers[name]) return;
+        const rect = mapEl.getBoundingClientRect();
+        if (rect.top < 0 || rect.bottom > window.innerHeight) {
+            mapEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        hcHighlightBarangay(name);
+    });
 
     // ---------------------------------------------------------------
     // Floating "Legend" button — toggles a compact in-map legend panel

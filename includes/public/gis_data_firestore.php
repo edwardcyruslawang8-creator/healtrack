@@ -334,6 +334,12 @@ if (!function_exists('hc_gis_disease_overview')) {
         // surveillance callers (hc_disease_demand_forecast()'s other
         // callers) were never affected by this either way — they've
         // always seen the real exact numbers directly.
+        //
+        // EXCEPTION (requested 2026-12-10): the Seasonal Patterns
+        // month-by-barangay view (one disease, one calendar month, one
+        // barangay — where a single case is most identifiable) masks
+        // counts of 1-2 as "<3", server-side, in
+        // hc_gis_seasonal_distribution(). This date-range map is unchanged.
         // ---------------------------------------------------------------
 
         // ---------------------------------------------------------------

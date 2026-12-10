@@ -903,6 +903,8 @@ if (!function_exists('hc_gis_seasonal_overview')) {
             ];
         }
 
+        $geo = hc_gis_seasonal_distribution($notifiableCases);
+
         return [
             'hasData' => count($notifiableCases) > 0,
             'monthlyLabels' => $monthlyLabels,
@@ -912,7 +914,104 @@ if (!function_exists('hc_gis_seasonal_overview')) {
             'categoryMonthly' => $categoryMonthly,
             'categoryOptions' => $categoryOptions,
             'seasonCompare' => $seasonCompare,
+            'years' => $geo['years'],
+            'categoryYears' => $geo['categoryYears'],
+            'distribution' => $geo['distribution'],
+            'smallCountThreshold' => HC_GIS_SMALL_COUNT_THRESHOLD,
         ];
+    }
+}
+
+// Barangay counts from 1 up to this value are sent to the page as null
+// (shown as "<3") in the month-by-barangay view — a single month in a
+// single barangay is where one real case is most identifiable. Totals
+// stay exact.
+const HC_GIS_SMALL_COUNT_THRESHOLD = 2;
+
+if (!function_exists('hc_gis_seasonal_distribution')) {
+    /**
+     * Where each Seasonal Patterns bar's cases were recorded — built from
+     * the SAME $notifiableCases list hc_gis_seasonal_overview() counts
+     * its bars from (same dates, same categories, same duplicate-episode
+     * suppression upstream), so a bar's total and its barangay breakdown
+     * can never disagree.
+     *
+     * distribution[category][yearKey][month] = {total, unmapped, barangays}
+     *   yearKey  'all' (every year merged, like the chart's default view)
+     *            or a 4-digit year
+     *   month    1-12; months with no cases are omitted (= 0)
+     *   total    every case that month (mapped + unmapped), exact
+     *   unmapped cases whose patient barangay isn't one of the 11 mapped
+     *            HC_COVERED_BARANGAYS (blank, misspelled, outside the
+     *            coverage area) — counted, never dropped or re-assigned
+     *   barangays name => count, only barangays with cases; counts from 1
+     *            to HC_GIS_SMALL_COUNT_THRESHOLD are null (masked) — done
+     *            HERE, server-side, so the exact small number never
+     *            reaches the public page's source at all
+     *   affected number of barangays with at least one case, exact
+     *
+     * @return array{years: int[], categoryYears: array<string, int[]>, distribution: array}
+     */
+    function hc_gis_seasonal_distribution(array $notifiableCases): array
+    {
+        $covered = array_flip(HC_COVERED_BARANGAYS);
+        $raw = []; // [category][yearKey][month] => ['total' => n, 'unmapped' => n, 'barangays' => [name => n]]
+        $years = [];
+        $categoryYears = [];
+
+        foreach ($notifiableCases as $c) {
+            $ts = $c['date'] !== '' ? strtotime($c['date']) : false;
+            if ($ts === false) {
+                continue; // same rule as the seasonal bars themselves
+            }
+            $year = (int) date('Y', $ts);
+            $month = (int) date('n', $ts);
+            $category = $c['category'];
+            $years[$year] = true;
+            $categoryYears[$category][$year] = true;
+            $barangay = $c['barangay'];
+            foreach (['all', (string) $year] as $yearKey) {
+                $cell = &$raw[$category][$yearKey][$month];
+                $cell ??= ['total' => 0, 'unmapped' => 0, 'barangays' => []];
+                $cell['total']++;
+                if (isset($covered[$barangay])) {
+                    $cell['barangays'][$barangay] = ($cell['barangays'][$barangay] ?? 0) + 1;
+                } else {
+                    $cell['unmapped']++;
+                }
+                unset($cell);
+            }
+        }
+
+        $distribution = [];
+        foreach ($raw as $category => $byYear) {
+            foreach ($byYear as $yearKey => $byMonth) {
+                foreach ($byMonth as $month => $cell) {
+                    arsort($cell['barangays']);
+                    $masked = [];
+                    foreach ($cell['barangays'] as $name => $n) {
+                        $masked[$name] = $n <= HC_GIS_SMALL_COUNT_THRESHOLD ? null : $n;
+                    }
+                    $distribution[$category][$yearKey][$month] = [
+                        'total' => $cell['total'],
+                        'unmapped' => $cell['unmapped'],
+                        'affected' => count($cell['barangays']),
+                        'barangays' => $masked,
+                    ];
+                }
+            }
+        }
+
+        $yearList = array_keys($years);
+        rsort($yearList);
+        $categoryYearList = [];
+        foreach ($categoryYears as $category => $ys) {
+            $list = array_keys($ys);
+            rsort($list);
+            $categoryYearList[$category] = $list;
+        }
+
+        return ['years' => $yearList, 'categoryYears' => $categoryYearList, 'distribution' => $distribution];
     }
 }
 
