@@ -13,7 +13,7 @@
 
    config = {
      items: [{id, name, itemType, label}, ...],   // every real item, PHP-sorted by name
-     defaultDetail: {...} | null,                 // includes/shared/predictive_analytics_core.php's hc_stock_projection_detail(), for the page's own default item/period (id, name, itemType, unit, currentStock, minLevel, maxLevel, avgDailyConsumption, insufficientData, sharedName, estimatedDaysRemaining, stockStatus, forecastDays, labels, projected)
+     defaultDetail: {...} | null,                 // includes/shared/predictive_analytics_core.php's hc_stock_projection_detail(), for the page's own default item/period (id, name, itemType, unit, currentStock, minLevel, maxLevel, avgDailyConsumption, insufficientData, sharedName, estimatedDaysRemaining, stockStatus, forecastDays, labels, dates, actual (real past stock, null = no record), projected (null before today), todayIndex, historyDays, historyAvailable)
      apiUrl: '.../api/get-stock-projection.php',  // ?id=&days= -> {success, detail}
      inventoryUrl: '.../medicine_vaccine_inventory.php', // role's own inventory page
    }
@@ -252,6 +252,35 @@ window.HCStockProjection = (function () {
             return '<div class="psd-summary-tile"><span class="psd-summary-tile-label">' + label + '</span><span class="psd-summary-tile-value' + (muted ? ' muted' : '') + '">' + escapeHtml(value) + '</span></div>';
         }
 
+        // Vertical dashed "Today" marker between the real history and the
+        // projection. Reads the index from chart.options so it follows
+        // every re-render without re-registering.
+        const todayLinePlugin = {
+            id: 'psdTodayLine',
+            afterDatasetsDraw: function (c) {
+                const idx = c.options.plugins.psdTodayLine && c.options.plugins.psdTodayLine.index;
+                if (idx === null || idx === undefined) return;
+                const x = c.scales.x.getPixelForValue(idx);
+                const area = c.chartArea;
+                const ctx = c.ctx;
+                ctx.save();
+                ctx.strokeStyle = '#6B7280';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(x, area.top + 14);
+                ctx.lineTo(x, area.bottom);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = '#6B7280';
+                ctx.font = '600 11px ' + (getComputedStyle(c.canvas).fontFamily || 'sans-serif');
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillText('Today', x, area.top);
+                ctx.restore();
+            },
+        };
+
         function renderChart(detail) {
             if (!chartCanvas || typeof Chart === 'undefined') return;
 
@@ -259,8 +288,13 @@ window.HCStockProjection = (function () {
             const gridColor = rootStyle.getPropertyValue('--adm-border').trim() || '#ECEDF3';
             const tickColor = rootStyle.getPropertyValue('--adm-text-muted').trim() || '#6B7280';
 
+            // Older payloads (no history fields) still render as before.
+            const todayIndex = typeof detail.todayIndex === 'number' ? detail.todayIndex : 0;
+            const actual = detail.actual || detail.labels.map(function () { return null; });
+            const historyDays = detail.historyDays || 7;
+
             const reorderLine = detail.labels.map(function () { return detail.minLevel; });
-            const values = detail.projected.concat([detail.minLevel]);
+            const values = detail.projected.concat(actual, [detail.minLevel]).filter(function (v) { return v !== null && v !== undefined; });
             const vMin = Math.min.apply(null, values);
             const vMax = Math.max.apply(null, values);
             const pad = Math.max(1, (vMax - vMin) * 0.15);
@@ -271,23 +305,32 @@ window.HCStockProjection = (function () {
             // be computed), so it's drawn plainly (solid gray, "Current
             // stock") instead of looking like a real forecast.
             const projectedStyle = detail.insufficientData
-                ? { label: 'Current stock (no forecast — insufficient usage data)', borderColor: '#9AA0AC', backgroundColor: '#9AA0AC22', borderDash: [] }
-                : { label: detail.name + ' — projected stock', borderColor: '#D93025', backgroundColor: '#D9302533', borderDash: [6, 4] };
+                ? { label: 'Current stock (no forecast — insufficient usage data)', kind: 'Current (no forecast)', borderColor: '#9AA0AC', backgroundColor: '#9AA0AC22', borderDash: [] }
+                : { label: 'Projected stock', kind: 'Projected', borderColor: '#D93025', backgroundColor: '#D9302533', borderDash: [6, 4] };
 
             if (legendBox) {
-                legendBox.innerHTML = detail.insufficientData
-                    ? '<span><span class="dot" style="background:#9AA0AC;"></span> Current stock (flat — no usage data)</span><span><span class="dot dashed" style="color:#E8710A;"></span> Reorder level</span>'
-                    : '<span><span class="dot dashed" style="color:#D93025;"></span> Projected stock</span><span><span class="dot dashed" style="color:#E8710A;"></span> Reorder level</span>';
+                const historyItem = detail.historyAvailable
+                    ? '<span><span class="dot" style="background:#1A73E8;"></span> Historical stock (past ' + historyDays + ' days)</span>'
+                    : '<span><span class="dot" style="background:#1A73E8;opacity:.35;"></span> Historical stock (no recorded history)</span>';
+                const projectedItem = detail.insufficientData
+                    ? '<span><span class="dot" style="background:#9AA0AC;"></span> Current stock (flat — no usage data)</span>'
+                    : '<span><span class="dot dashed" style="color:#D93025;"></span> Projected stock</span>';
+                legendBox.innerHTML = historyItem + projectedItem + '<span><span class="dot dashed" style="color:#E8710A;"></span> Reorder level</span>';
             }
 
             if (chart) {
                 chart.data.labels = detail.labels;
-                chart.data.datasets[0].label = projectedStyle.label;
-                chart.data.datasets[0].data = detail.projected;
-                chart.data.datasets[0].borderColor = projectedStyle.borderColor;
-                chart.data.datasets[0].backgroundColor = projectedStyle.backgroundColor;
-                chart.data.datasets[0].borderDash = projectedStyle.borderDash;
-                chart.data.datasets[1].data = reorderLine;
+                chart.data.datasets[0].data = actual;
+                chart.data.datasets[1].label = projectedStyle.label;
+                chart.data.datasets[1].data = detail.projected;
+                chart.data.datasets[1].borderColor = projectedStyle.borderColor;
+                chart.data.datasets[1].backgroundColor = projectedStyle.backgroundColor;
+                chart.data.datasets[1].borderDash = projectedStyle.borderDash;
+                chart.data.datasets[1].kind = projectedStyle.kind;
+                chart.data.datasets[2].data = reorderLine;
+                chart.options.plugins.psdTodayLine.index = todayIndex;
+                chart.options.scales.y.title.text = 'Stock (' + detail.unit + ')';
+                chart.$psdUnit = detail.unit;
                 chart.options.scales.y.min = yMin;
                 chart.options.scales.y.max = yMax;
                 chart.update();
@@ -296,28 +339,52 @@ window.HCStockProjection = (function () {
 
             chart = new Chart(chartCanvas, {
                 type: 'line',
+                plugins: [todayLinePlugin],
                 data: {
                     labels: detail.labels,
                     datasets: [
                         {
-                            label: projectedStyle.label, data: detail.projected,
+                            label: 'Historical stock', data: actual, kind: 'Actual',
+                            borderColor: '#1A73E8', backgroundColor: '#1A73E8',
+                            borderWidth: 2, tension: 0.2, pointRadius: 2.5, pointHoverRadius: 4, fill: false, spanGaps: false,
+                        },
+                        {
+                            label: projectedStyle.label, data: detail.projected, kind: projectedStyle.kind,
                             borderColor: projectedStyle.borderColor, backgroundColor: projectedStyle.backgroundColor,
                             borderWidth: 2, borderDash: projectedStyle.borderDash, tension: 0.2, pointRadius: 0, fill: true,
                         },
                         {
-                            label: 'Reorder level', data: reorderLine,
+                            label: 'Reorder level', data: reorderLine, kind: 'Threshold',
                             borderColor: '#E8710A', borderWidth: 1.5, borderDash: [3, 3], pointRadius: 0, fill: false,
                         },
                     ],
                 },
                 options: {
                     responsive: true, maintainAspectRatio: false,
+                    layout: { padding: { top: 6 } },
+                    interaction: { mode: 'index', intersect: false },
                     plugins: {
                         legend: { display: false }, // custom legend in HTML
+                        psdTodayLine: { index: todayIndex },
                         tooltip: {
+                            // Today has both an actual and a projected point
+                            // (where the two lines meet) — show the actual one.
+                            filter: function (item) {
+                                if (item.raw === null || item.raw === undefined) return false;
+                                const todayIdx = item.chart.options.plugins.psdTodayLine.index;
+                                return !(item.datasetIndex === 1 && item.dataIndex === todayIdx);
+                            },
                             callbacks: {
+                                title: function (items) {
+                                    if (!items.length) return '';
+                                    const idx = items[0].dataIndex;
+                                    const todayIdx = items[0].chart.options.plugins.psdTodayLine.index;
+                                    return items[0].label + (idx === todayIdx ? ' (Today)' : '');
+                                },
                                 label: function (ctx) {
-                                    return ctx.dataset.label + ': ' + ctx.formattedValue + ' ' + detail.unit;
+                                    const unit = ctx.chart.$psdUnit || '';
+                                    if (ctx.datasetIndex === 2) return 'Reorder level: ' + ctx.formattedValue + ' ' + unit;
+                                    return ctx.dataset.kind + ' stock: ' + ctx.formattedValue + ' ' + unit;
                                 },
                             },
                         },
@@ -335,6 +402,7 @@ window.HCStockProjection = (function () {
                     },
                 },
             });
+            chart.$psdUnit = detail.unit;
 
             // Same hidden-Bootstrap-tab 0×0 problem predictive-analytics.js's
             // own createdCharts tracker solves for its charts — this card's

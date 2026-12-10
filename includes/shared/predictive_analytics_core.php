@@ -1013,6 +1013,171 @@ if (!function_exists('hc_order_frequency_breakdown')) {
     }
 }
 
+if (!function_exists('hc_stock_history_actual')) {
+    /**
+     * Real end-of-day stock for ONE item (by its own doc id) over the
+     * $historyDays days before today — the solid "Historical stock" line
+     * of the "Projected Stock Decline" chart.
+     *
+     * This app keeps no daily stock snapshots, so each day is rebuilt
+     * BACKWARD from today's real usable currentStock by undoing every
+     * real, dated stock movement recorded after that day:
+     *   + receipts    medicine_batches with source !== 'initial'
+     *                 (restock, stock request, Adjust Stock increase),
+     *                 originalQuantity on receivedDate
+     *   - dispenses   pharmacy_orders 'dispensed' with a real
+     *                 dispensedQuantity, matched by dispensedInventoryId
+     *                 (exact id), on dispensedDate
+     *   - removals    Adjust Stock decreases — only recorded in
+     *                 audit_logs ('Removed N ... from "Name" (now X).'),
+     *                 so necessarily matched by name
+     *   - expiries    a batch stops counting as usable stock the day
+     *                 AFTER its expiryDate (hc_inventory_expiry_status():
+     *                 expired = expiry < today); its remaining quantity
+     *                 at that point is still its current 'quantity'
+     *                 (FEFO never draws from an expired batch), or
+     *                 'archivedQuantity' once archived
+     *
+     * Nothing is ever invented: a day gets null (drawn as a gap) when it
+     * falls before this item's tracking began (its earliest batch's
+     * receivedDate — there's no record of stock before that), before a
+     * movement that can't be attributed to this exact item (a by-name
+     * removal while another inventory doc shares the same name), or when
+     * the rebuilt figure comes out negative (records that don't
+     * reconcile — shown as a gap rather than clamped to a fake 0).
+     *
+     * @return array{dates: string[], values: array<int, ?int>, available: bool, received: int, dispensed: int, removed: int, expired: int, startStock: ?int}
+     */
+    function hc_stock_history_actual(array $item, array $pharmacyOrderDocs, int $historyDays, bool $sharedName = false): array
+    {
+        global $firestore;
+
+        // Whole-collection reads are cached per request by the REST
+        // client, and indexed here once — the pages' default-item
+        // picker calls hc_stock_projection_detail() for every item.
+        static $batchesByMedicine = null;
+        static $removalsByName = null;
+        if ($batchesByMedicine === null) {
+            $batchesByMedicine = [];
+            foreach ($firestore->listDocuments('medicine_batches') as $doc) {
+                $batchesByMedicine[(string) ($doc['fields']['medicineId'] ?? '')][] = $doc['fields'];
+            }
+            $removalsByName = [];
+            foreach ($firestore->listDocumentsWhere('audit_logs', 'module', 'Medicine & Vaccine Inventory') as $doc) {
+                $details = (string) ($doc['fields']['details'] ?? '');
+                if (preg_match('/^Removed (\d+) .*? from "(.*)" \(now -?\d+\)\.$/s', $details, $m)) {
+                    $removalsByName[$m[2]][] = [
+                        'date' => substr((string) ($doc['fields']['timestamp'] ?? ''), 0, 10),
+                        'qty' => (int) $m[1],
+                    ];
+                }
+            }
+        }
+
+        $today = date('Y-m-d');
+        $windowStart = date('Y-m-d', strtotime("-$historyDays days")); // first historical day
+        $dates = [];
+        for ($k = $historyDays; $k >= 1; $k--) {
+            $dates[] = date('Y-m-d', strtotime("-$k days"));
+        }
+
+        // Net real stock change per day, for days AFTER the window's
+        // first day up to and including today — exactly what has to be
+        // undone to walk back from today's stock.
+        $deltaByDay = [];
+        $blockedBefore = null; // undo can't go past an unattributable movement on this day
+        $received = $dispensed = $removed = $expired = 0;
+        $addDelta = function (string $day, int $delta) use (&$deltaByDay, $windowStart, $today): bool {
+            if ($day === '' || $day <= $windowStart || $day > $today) {
+                return false;
+            }
+            $deltaByDay[$day] = ($deltaByDay[$day] ?? 0) + $delta;
+
+            return true;
+        };
+
+        $trackingStart = null;
+        foreach ($batchesByMedicine[$item['id']] ?? [] as $b) {
+            $receivedDay = substr((string) ($b['receivedDate'] ?? ($b['createdAt'] ?? '')), 0, 10);
+            if ($receivedDay !== '' && ($trackingStart === null || $receivedDay < $trackingStart)) {
+                $trackingStart = $receivedDay;
+            }
+            if (($b['source'] ?? 'initial') !== 'initial' && $addDelta($receivedDay, (int) ($b['originalQuantity'] ?? 0))) {
+                $received += (int) ($b['originalQuantity'] ?? 0);
+            }
+            $expiryRaw = (string) ($b['expiryDate'] ?? '');
+            if ($expiryRaw !== '' && strtotime($expiryRaw) !== false) {
+                $expiredOn = date('Y-m-d', strtotime($expiryRaw . ' +1 day'));
+                $lostQty = ($b['archived'] ?? false) ? (int) ($b['archivedQuantity'] ?? 0) : (int) ($b['quantity'] ?? 0);
+                if ($lostQty > 0 && $receivedDay !== '' && $receivedDay < $expiredOn && $addDelta($expiredOn, -$lostQty)) {
+                    $expired += $lostQty;
+                }
+            }
+        }
+
+        foreach ($pharmacyOrderDocs as $doc) {
+            $f = $doc['fields'];
+            if (($f['status'] ?? '') !== 'dispensed') {
+                continue;
+            }
+            $qty = $f['dispensedQuantity'] ?? null;
+            if (!is_int($qty) && !(is_string($qty) && ctype_digit($qty))) {
+                continue;
+            }
+            $inventoryId = (string) ($f['dispensedInventoryId'] ?? '');
+            if ($inventoryId !== $item['id']) {
+                // Older dispenses predate dispensedInventoryId — only
+                // safe to attribute by name when no other doc shares it.
+                if ($inventoryId !== '' || $sharedName || !hc_item_names_match($item['name'], (string) ($f['itemName'] ?? ''))) {
+                    continue;
+                }
+            }
+            if ($addDelta(substr((string) ($f['dispensedDate'] ?? ''), 0, 10), -(int) $qty)) {
+                $dispensed += (int) $qty;
+            }
+        }
+
+        foreach ($removalsByName[$item['name']] ?? [] as $r) {
+            if ($sharedName) {
+                if ($r['date'] > $windowStart && $r['date'] <= $today && ($blockedBefore === null || $r['date'] > $blockedBefore)) {
+                    $blockedBefore = $r['date'];
+                }
+                continue;
+            }
+            if ($addDelta($r['date'], -$r['qty'])) {
+                $removed += $r['qty'];
+            }
+        }
+
+        // Walk back: stock at the end of day d = today's stock minus
+        // every real change recorded after d.
+        $values = [];
+        $running = (int) $item['currentStock'];
+        $cursor = $today;
+        for ($i = count($dates) - 1; $i >= 0; $i--) {
+            $running -= $deltaByDay[$cursor] ?? 0; // undo the day after $dates[$i]
+            $day = $dates[$i];
+            $known = $trackingStart !== null && $day >= $trackingStart
+                && ($blockedBefore === null || $day >= $blockedBefore)
+                && $running >= 0;
+            $values[$i] = $known ? $running : null;
+            $cursor = $day;
+        }
+        ksort($values);
+
+        return [
+            'dates' => $dates,
+            'values' => array_values($values),
+            'available' => count(array_filter($values, fn ($v) => $v !== null)) > 0,
+            'received' => $received,
+            'dispensed' => $dispensed,
+            'removed' => $removed,
+            'expired' => $expired,
+            'startStock' => $values[0] ?? null,
+        ];
+    }
+}
+
 if (!function_exists('hc_stock_projection_detail')) {
     /**
      * Full real detail for ONE real inventory item (resolved by its own
@@ -1118,10 +1283,27 @@ if (!function_exists('hc_stock_projection_detail')) {
             $stockStatus = 'healthy';
         }
 
+        // One shared x-axis: $historyDays real past days, today, then the
+        // forecast period. 'actual' fills the past + today (today is the
+        // real currentStock), 'projected' starts at today so the two
+        // lines meet there; each is null wherever it doesn't apply.
+        $historyDays = 7;
+        $history = hc_stock_history_actual($item, $pharmacyOrderDocs, $historyDays, $sharedName);
         $labels = [];
+        $dates = [];
+        $actual = [];
         $projected = [];
+        foreach ($history['dates'] as $idx => $day) {
+            $dates[] = $day;
+            $labels[] = date('M j', strtotime($day));
+            $actual[] = $history['values'][$idx];
+            $projected[] = null;
+        }
+        $todayIndex = count($labels);
         for ($i = 0; $i <= $forecastDays; $i++) {
+            $dates[] = date('Y-m-d', strtotime("+$i days"));
             $labels[] = date('M j', strtotime("+$i days"));
+            $actual[] = $i === 0 ? $currentStock : null;
             $decline = $avgDailyConsumption !== null ? $avgDailyConsumption * $i : 0;
             $projected[] = max(0, round($currentStock - $decline, 1));
         }
@@ -1138,6 +1320,30 @@ if (!function_exists('hc_stock_projection_detail')) {
             'insufficient_data' => 'There isn\'t enough real dispensing data yet to estimate how fast ' . $item['name'] . ' is being used. Monitor its stock manually until more usage is recorded.',
             default => $item['name'] . ' currently has sufficient stock. No action needed right now.',
         };
+        // Real last-7-days movement, so the recommendation reflects what
+        // actually happened, not only the forward projection. Omitted
+        // entirely when there's no reconstructable history.
+        $historyFacts = null;
+        if ($history['available']) {
+            $historyFacts = [
+                'days' => $historyDays,
+                'stockAtStartOfPeriod' => $history['startStock'],
+                'unitsDispensed' => $history['dispensed'],
+                'unitsReceived' => $history['received'],
+                'unitsRemovedByAdjustment' => $history['removed'],
+                'unitsLostToExpiry' => $history['expired'],
+            ];
+            require_once __DIR__ . '/../firestore/medicines.php'; // hc_qty_unit()
+            $moved = [];
+            foreach (['dispensed' => 'dispensed', 'received' => 'received', 'removed' => 'removed by adjustment', 'expired' => 'expired'] as $key => $verb) {
+                if ($history[$key] > 0) {
+                    $moved[] = hc_qty_unit($history[$key], $item['unit']) . ' ' . $verb;
+                }
+            }
+            $templateBody .= $moved !== []
+                ? ' Over the past ' . $historyDays . ' days: ' . implode(', ', $moved) . '.'
+                : ' Stock has not moved in the past ' . $historyDays . ' days.';
+        }
         require_once __DIR__ . '/ai_recommendations.php';
         $recommendationText = hc_ai_recommendation_text('stock_projection', [
             'item' => $item['name'],
@@ -1148,6 +1354,9 @@ if (!function_exists('hc_stock_projection_detail')) {
             'unit' => $item['unit'],
             'estimatedDaysRemaining' => $estimatedDaysRemaining,
             'avgDailyConsumption' => $avgDailyConsumption,
+            'projectedStockAtEndOfForecast' => end($projected),
+            'forecastDays' => $forecastDays,
+            'last7Days' => $historyFacts,
         ], $templateBody);
 
         return [
@@ -1165,7 +1374,12 @@ if (!function_exists('hc_stock_projection_detail')) {
             'stockStatus' => $stockStatus,
             'forecastDays' => $forecastDays,
             'labels' => $labels,
+            'dates' => $dates,
+            'actual' => $actual,
             'projected' => $projected,
+            'todayIndex' => $todayIndex,
+            'historyDays' => $historyDays,
+            'historyAvailable' => $history['available'],
             'recommendationText' => $recommendationText,
         ];
     }

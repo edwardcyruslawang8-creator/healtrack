@@ -652,6 +652,7 @@ $adminNavItems = [
                     <div id="faPredPSDSharedNameNote"></div>
                     <div class="psd-summary" id="faPredPSDSummary"></div>
                     <div class="an-forecast-legend" id="faPredPSDLegend">
+                        <span><span class="dot" style="background:#1A73E8;"></span> Historical stock (past 7 days)</span>
                         <span><span class="dot dashed" style="color:#D93025;"></span> Projected stock</span>
                         <span><span class="dot dashed" style="color:#E8710A;"></span> Reorder level</span>
                     </div>
