@@ -115,8 +115,13 @@
         });
     }
 
-    function rerunPageScripts(doc) {
-        var all = Array.prototype.slice.call(doc.querySelectorAll('script')).filter(function (s) {
+    // Must run BEFORE <main> is swapped in: replaceWith() MOVES the new
+    // <main> out of `doc`, so a data script living inside it (e.g. the
+    // Medical History report's reportDataScript, from the shared
+    // _medical_history_summary_view.php) would no longer be found in
+    // `doc` afterwards — its charts then drew nothing.
+    function selectPageScripts(doc) {
+        return Array.prototype.slice.call(doc.querySelectorAll('script')).filter(function (s) {
             // id="reportDataScript"/data-ajax-rerun scripts live INSIDE
             // <main> for every Analytics & Reports page (see the comment
             // above) — they must still be re-run even though <main> itself
@@ -129,7 +134,9 @@
             if (s.hasAttribute('src')) return !baselineScriptSrcs.has(s.src);
             return s.id === 'reportDataScript' || s.hasAttribute('data-ajax-rerun');
         });
+    }
 
+    function rerunPageScripts(all) {
         // The library <script src> files a report page's own init code
         // calls into (e.g. predictive_analytics.php's half-dozen small
         // "assets/js/*-forecast.js"/"*-projection.js" helper files) don't
@@ -182,6 +189,7 @@
                 swapPageStyles(doc);
                 if (doc.title) document.title = doc.title;
 
+                var pageScripts = selectPageScripts(doc); // before the swap moves <main> out of doc
                 document.querySelector(mainSelector).replaceWith(doc.querySelector(mainSelector));
                 if (pushState) {
                     window.history.pushState({ ajaxTab: true }, '', url);
@@ -191,7 +199,7 @@
                 // Outside the fallback chain below: the swap already
                 // happened, so a page-script error must not trigger a
                 // second, full navigation.
-                rerunPageScripts(doc).catch(function (err) { console.error(err); });
+                rerunPageScripts(pageScripts).catch(function (err) { console.error(err); });
             })
             .catch(function () {
                 // Real navigation is still a correct fallback — every
