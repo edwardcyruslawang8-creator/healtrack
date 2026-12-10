@@ -317,7 +317,7 @@
    two partner cards end level, and scroll inside instead. */
 .pn-section .an-forecast-row > .adm-card > .adm-status-list,
 .pn-section .an-forecast-row > .an-card > .an-reco-list{
-  max-height: 520px;
+  max-height: 380px; /* ~3–4 risk rows: the Risk list scrolls too, not only Recommendations */
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 6px;
@@ -550,7 +550,7 @@
   .pn-section .an-card-header,
   .pn-section .adm-card-header{ flex-wrap: wrap; }
   .pn-section .an-forecast-row > .adm-card > .adm-status-list,
-  .pn-section .an-forecast-row > .an-card > .an-reco-list{ max-height: 420px; }
+  .pn-section .an-forecast-row > .an-card > .an-reco-list{ max-height: 340px; }
 }
 
 /* =============================================================
