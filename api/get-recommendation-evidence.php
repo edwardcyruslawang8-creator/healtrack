@@ -61,7 +61,9 @@ if ($role === 'subadmin') {
     }
 }
 
-$evidence = hc_reco_evidence($alert);
+// Links to the patient pages only for a sub-admin: those are sub-admin
+// pages (they still run their own patient-consent check).
+$evidence = hc_reco_evidence($alert, $role === 'subadmin');
 if (isset($evidence['error'])) {
     http_response_code(422);
     echo json_encode(['success' => false, 'error' => $evidence['error']]);

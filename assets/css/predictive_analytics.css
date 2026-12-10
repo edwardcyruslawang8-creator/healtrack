@@ -598,20 +598,6 @@
 .rev-panel h6{ font-size: 13.5px; font-weight: 700; margin: 0 0 6px; display: flex; gap: 6px; align-items: flex-start; line-height: 1.35; }
 .rev-note{ font-size: 12px; color: var(--adm-text-muted); margin: 0 0 8px; line-height: 1.45; }
 
-.rev-map{ height: 320px; border-radius: 8px; overflow: hidden; background: var(--adm-bg); }
-.rev-legend{ display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 11.5px; color: var(--adm-text-muted); }
-.rev-legend span{ display: inline-flex; align-items: center; gap: 5px; }
-.rev-sw{ width: 14px; height: 10px; border-radius: 2px; display: inline-block; border: 1px solid rgba(0,0,0,.12); }
-.rev-sw-focus{ background: transparent; border: 2.5px solid var(--adm-red); }
-.rev-pin{ background: none; border: none; }
-.rev-pin-in{ display: inline-block; font-size: 11px; color: #0f172a; text-shadow: 0 0 3px #fff, 0 0 3px #fff; white-space: nowrap; transform: translate(-50%, -50%); }
-.rev-pin-focus{ z-index: 1000 !important; }
-.rev-pin-focus .rev-pin-in{
-  background: var(--adm-red); color: #fff; text-shadow: none;
-  padding: 3px 8px; border-radius: 999px; font-weight: 600;
-  box-shadow: 0 2px 6px rgba(0,0,0,.25);
-}
-.rev-pin-focus .rev-pin-in b{ color: #fff; }
 
 .rev-calc{ width: 100%; font-size: 13px; border-collapse: collapse; }
 .rev-calc th, .rev-calc td{ padding: 6px 0; border-bottom: 1px dashed var(--adm-border); vertical-align: top; }
@@ -649,5 +635,16 @@
 }
 @media (max-width: 575.98px){
   .rev-meta{ grid-template-columns: minmax(0, 1fr); }
-  .rev-map{ height: 260px; }
 }
+.rev-sources{ list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.rev-sources li{ display: flex; gap: 10px; align-items: flex-start; }
+.rev-sources li > i{ flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--adm-blue-bg); color: var(--adm-blue); font-size: 14px; }
+.rev-sources strong{ font-size: 13px; }
+.rev-sources p{ margin: 2px 0 4px; font-size: 12.5px; color: var(--adm-text-muted); line-height: 1.45; }
+.rev-sources a, .rev-where a{ font-size: 12px; font-weight: 600; color: var(--adm-blue); text-decoration: none; white-space: nowrap; }
+.rev-sources a:hover, .rev-where a:hover{ text-decoration: underline; }
+.rev-where{ min-width: 230px; }
+.rev-path{ display: block; font-weight: 600; font-size: 12px; }
+.rev-where-note{ display: block; font-size: 11.5px; color: var(--adm-text-muted); margin-bottom: 2px; }
+.rev-records .rev-ref{ white-space: nowrap; }
+.rev-table-wrap{ max-height: 380px; }

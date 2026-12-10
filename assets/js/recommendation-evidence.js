@@ -3,45 +3,23 @@
    ---------------------------------------------------------------
    Markup: includes/shared/recommendation_evidence_modal.php.
    Data:   api/get-recommendation-evidence.php?alertId=
-   Opened by any "View evidence & location" button
+   Opened by any "View evidence & data source" button
    (includes/shared/_reco_evidence_btn.php). Shows, for one
-   recommendation: the barangay on a map (coloured by the same metric
-   the alert used, flagged barangay outlined), the calculation and the
-   rule, a recomputed-vs-stored check, the daily series, the diseases /
-   complaints behind the number and the source records.
+   recommendation: which HEALTrack module the data comes from, every
+   source record with WHERE to open it in HEALTrack (screen path, and
+   a direct link for a sub-admin), the calculation and the rule, a
+   recomputed-vs-stored check, the diseases / complaints behind the
+   number and the daily series.
 
-   Leaflet is loaded on first open only. Delegated on `document`
-   behind a one-time flag — ajax-tab-nav.js re-injects page scripts.
+   Delegated on `document` behind a one-time flag — ajax-tab-nav.js
+   re-injects page scripts.
    ============================================================= */
 (function () {
     if (window.__hcRecoEvidenceBound) return;
     window.__hcRecoEvidenceBound = true;
 
-    var LEAFLET_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-    var LEAFLET_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-    var leafletPromise = null;
     var seq = 0;
-    var map = null;
     var chart = null;
-
-    function loadLeaflet() {
-        if (window.L && window.L.map) return Promise.resolve();
-        if (leafletPromise) return leafletPromise;
-        leafletPromise = new Promise(function (resolve, reject) {
-            if (!document.querySelector('link[href="' + LEAFLET_CSS + '"]')) {
-                var css = document.createElement('link');
-                css.rel = 'stylesheet';
-                css.href = LEAFLET_CSS;
-                document.head.appendChild(css);
-            }
-            var s = document.createElement('script');
-            s.src = LEAFLET_JS;
-            s.onload = function () { resolve(); };
-            s.onerror = function () { leafletPromise = null; reject(new Error('Map library failed to load')); };
-            document.head.appendChild(s);
-        });
-        return leafletPromise;
-    }
 
     function esc(v) {
         return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -70,15 +48,6 @@
     function cssVar(name, fallback) {
         var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
         return v || fallback;
-    }
-
-    // Light → strong blue by share of the highest barangay value.
-    function fillFor(value, max) {
-        if (!value) return '#E5E7EB';
-        var t = max > 0 ? value / max : 0;
-        var a = [219, 234, 254], b = [29, 78, 216];
-        var c = a.map(function (x, i) { return Math.round(x + (b[i] - x) * (0.25 + 0.75 * t)); });
-        return 'rgb(' + c.join(',') + ')';
     }
 
     /* ---------------- render ---------------- */
@@ -110,72 +79,16 @@
             '</div>';
     }
 
-    function renderMap(modal, d) {
-        q(modal, '.rev-map-metric').textContent = d.map.metric + (d.map.unmapped ? ' · ' + d.map.unmapped + ' case(s) with no barangay on record are not on the map' : '');
-        var el = q(modal, '.rev-map');
-        if (map) { map.remove(); map = null; }
-        el.innerHTML = '';
+    function linkHtml(href, text) {
+        return '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(text) + ' <i class="bi bi-box-arrow-up-right"></i></a>';
+    }
 
-        var feats = d.map.geojson.features;
-        var max = 0;
-        feats.forEach(function (f) { if (f.properties.value > max) max = f.properties.value; });
-        var red = cssVar('--adm-red', '#D93025');
-
-        map = L.map(el, { scrollWheelZoom: false, attributionControl: true });
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; OpenStreetMap contributors', maxZoom: 18
-        }).addTo(map);
-
-        var focusLayer = null;
-        var layer = L.geoJSON(d.map.geojson, {
-            style: function (f) {
-                var p = f.properties;
-                return {
-                    color: p.focus ? red : '#475569',
-                    weight: p.focus ? 4 : 1,
-                    dashArray: p.focus ? null : '3',
-                    fillColor: fillFor(p.value, max),
-                    fillOpacity: p.focus ? 0.8 : 0.55
-                };
-            },
-            onEachFeature: function (f, lyr) {
-                var p = f.properties;
-                lyr.bindTooltip(
-                    '<strong>' + esc(p.name) + (p.focus ? ' (this recommendation)' : '') + '</strong><br>' +
-                    esc(p.value) + ' in this window' + (p.extra ? '<br>' + esc(p.extra) : ''),
-                    { sticky: true }
-                );
-                if (p.focus) focusLayer = lyr;
-            }
-        }).addTo(map);
-
-        // Count labels on every barangay; the flagged one stands out.
-        feats.forEach(function (f) {
-            var p = f.properties;
-            if (!p.centroid) return;
-            L.marker([p.centroid[1], p.centroid[0]], { // centroid is GeoJSON [lng, lat]
-                interactive: false,
-                icon: L.divIcon({
-                    className: 'rev-pin' + (p.focus ? ' rev-pin-focus' : ''),
-                    html: '<span class="rev-pin-in">' + (p.focus ? '<i class="bi bi-geo-alt-fill"></i> ' + esc(p.name) + ': ' : '') + '<b>' + esc(p.value) + '</b></span>',
-                    iconSize: null
-                })
-            }).addTo(map);
-        });
-
-        // Bootstrap animates the modal in: size the map once it is visible.
-        setTimeout(function () {
-            if (!map) return;
-            map.invalidateSize();
-            map.fitBounds(layer.getBounds(), { padding: [10, 10] });
-            if (focusLayer) focusLayer.bringToFront();
-        }, 60);
-
-        q(modal, '.rev-legend').innerHTML =
-            '<span><i class="rev-sw" style="background:#E5E7EB"></i> 0</span>' +
-            '<span><i class="rev-sw" style="background:' + fillFor(1, Math.max(max, 1) * 4) + '"></i> low</span>' +
-            '<span><i class="rev-sw" style="background:' + fillFor(max || 1, max || 1) + '"></i> highest (' + esc(max) + ')</span>' +
-            '<span><i class="rev-sw rev-sw-focus"></i> barangay in this recommendation</span>';
+    function renderSources(modal, d) {
+        q(modal, '.rev-sources').innerHTML = (d.sources || []).map(function (s) {
+            return '<li><i class="bi ' + esc(s.icon) + '"></i><div><strong>' + esc(s.label) + '</strong>' +
+                '<p>' + esc(s.text) + '</p>' +
+                (s.link ? linkHtml(s.link.href, s.link.label) : '') + '</div></li>';
+        }).join('');
     }
 
     function renderCalc(modal, d) {
@@ -240,13 +153,20 @@
     function renderRecords(modal, d) {
         var r = d.records;
         q(modal, '.rev-rec-title').textContent = r.title;
-        q(modal, '.rev-records thead').innerHTML = '<tr>' + r.columns.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr>';
+        q(modal, '.rev-rec-hint').textContent = d.linkable
+            ? 'Each record shows where it is found in HEALTrack. "Open" goes straight to it (the patient\'s consent rules still apply).'
+            : 'Each record shows where it is found in HEALTrack. These patient screens are opened from the facility\'s sub-admin account.';
+        q(modal, '.rev-records thead').innerHTML = '<tr>' + r.columns.concat(['Where to find it in HEALTrack']).map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr>';
         q(modal, '.rev-records tbody').innerHTML = r.rows.length ? r.rows.map(function (x) {
-            return '<tr><td>' + esc(x.date) + '</td><td class="rev-ref">' + esc(x.ref) + '</td><td>' + esc(x.detail || '—') + '</td><td>' + esc(x.tag || '—') + '</td></tr>';
-        }).join('') : '<tr><td colspan="' + r.columns.length + '" class="rev-empty">No records in this window.</td></tr>';
+            var w = x.where || {};
+            return '<tr><td>' + esc(x.date) + '</td><td class="rev-ref">' + esc(x.ref) + '</td><td>' + esc(x.detail || '—') + '</td><td>' + esc(x.tag || '—') + '</td>' +
+                '<td class="rev-where"><span class="rev-path">' + esc(w.path || '—') + '</span>' +
+                (w.note ? '<span class="rev-where-note">' + esc(w.note) + '</span>' : '') +
+                (w.href ? linkHtml(w.href, 'Open') : '') + '</td></tr>';
+        }).join('') : '<tr><td colspan="' + (r.columns.length + 1) + '" class="rev-empty">No records in this window.</td></tr>';
         q(modal, '.rev-rec-foot').textContent = r.total + ' record(s) counted' +
             (r.total > r.rows.length ? ' — showing the latest ' + r.rows.length : '') +
-            '. Patient names are not shown; the record reference identifies each record in the system.';
+            '. Patient names are not shown here.';
         q(modal, '.rev-foot').textContent = 'Evidence generated ' + d.generatedAt + ' (Philippine Standard Time) from the same records and rules that produced this recommendation.';
     }
 
@@ -259,31 +179,24 @@
         bootstrap.Modal.getOrCreateInstance(modal).show();
 
         var url = modal.getAttribute('data-endpoint') + '?alertId=' + encodeURIComponent(alertId);
-        Promise.all([
-            fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-                .then(function (res) { return res.json().catch(function () { return { success: false, error: 'Unexpected server response.' }; }); }),
-            loadLeaflet().catch(function () { return null; })
-        ]).then(function (out) {
-            if (mySeq !== seq) return;
-            var d = out[0];
-            if (!d || !d.success) {
-                setState(modal, 'error', (d && d.error) || 'Could not load the evidence.');
-                return;
-            }
-            setState(modal, 'ready');
-            renderSummary(modal, d);
-            renderCalc(modal, d);
-            renderChart(modal, d);
-            renderDiseases(modal, d);
-            renderRecords(modal, d);
-            if (window.L && window.L.map) {
-                renderMap(modal, d);
-            } else {
-                q(modal, '.rev-map').innerHTML = '<p class="rev-empty">The map could not be loaded (no connection to the map service). Barangay: <b>' + esc(d.alert.barangay) + '</b>.</p>';
-            }
-        }).catch(function () {
-            if (mySeq === seq) setState(modal, 'error', 'Could not load the evidence. Check your connection and try again.');
-        });
+        fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then(function (res) { return res.json().catch(function () { return { success: false, error: 'Unexpected server response.' }; }); })
+            .then(function (d) {
+                if (mySeq !== seq) return;
+                if (!d || !d.success) {
+                    setState(modal, 'error', (d && d.error) || 'Could not load the evidence.');
+                    return;
+                }
+                setState(modal, 'ready');
+                renderSummary(modal, d);
+                renderSources(modal, d);
+                renderCalc(modal, d);
+                renderRecords(modal, d);
+                renderDiseases(modal, d);
+                renderChart(modal, d);
+            }).catch(function () {
+                if (mySeq === seq) setState(modal, 'error', 'Could not load the evidence. Check your connection and try again.');
+            });
     }
 
     document.addEventListener('click', function (e) {
@@ -296,7 +209,6 @@
     document.addEventListener('hidden.bs.modal', function (e) {
         if (e.target.id !== 'recoEvidenceModal') return;
         seq++;
-        if (map) { map.remove(); map = null; }
         if (chart) { chart.destroy(); chart = null; }
     });
 })();

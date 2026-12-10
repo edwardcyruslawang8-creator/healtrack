@@ -12,12 +12,15 @@
  * inputs (hc_risk_load_facility_inputs()) and the SAME rules that raised
  * the alert (disease-cluster 14-day tiers, the 30-day consultation trend
  * projection, the 7-day service-demand windows):
- *   - map:      the metric for every covered barangay over the alert's
- *               own window, so the flagged barangay is seen in context
+ *   - sources:  which HEALTrack module each input comes from
+ *               (consultations, medical records, lab / X-ray requests,
+ *               the patient's registered barangay)
  *   - calc:     the inputs, the rule that fired, a recomputed-vs-stored
  *               check, and today's reading
  *   - records:  the individual source records (date, record reference,
- *               what was recorded) — never patient names
+ *               what was recorded, and where to open it in HEALTrack:
+ *               screen path, plus a link for a sub-admin) — never
+ *               patient names
  *   - diseases: which diseases / complaints make up the numbers
  *
  * Everything is rebuilt AS OF the evaluation the recommendation's numbers
@@ -30,7 +33,7 @@
  */
 
 require_once __DIR__ . '/risk_alerts.php';        // hc_risk_load_facility_inputs(), hc_risk_config(), hc_risk_shift_date()
-require_once __DIR__ . '/gis_geo.php';            // hc_gis_barangay_shapes()
+
 require_once __DIR__ . '/forecast_helpers.php';   // hc_forecast_linear_fit(), hc_forecast_project()
 
 const HC_RECO_EVIDENCE_TYPES = ['disease_cluster', 'consultation_forecast', 'consultation_demand', 'lab_request_demand', 'xray_request_demand'];
@@ -125,29 +128,110 @@ if (!function_exists('hc_reco_days')) {
     }
 }
 
-if (!function_exists('hc_reco_map_features')) {
+if (!function_exists('hc_reco_locator')) {
     /**
-     * Official barangay shapes with this evidence's own per-barangay
-     * value, so the map is coloured by the same metric the alert used.
+     * "Where can this record be found in HEALTrack?" — the screen path
+     * to each source record, plus a direct link for a sub-admin (the
+     * patient pages are sub-admin pages; they still run their own
+     * patient-consent check, so a link never bypasses it). An admin gets
+     * the path only.
+     *
+     * @return array{consultation: callable, record: callable, lab: callable, xray: callable}
      */
-    function hc_reco_map_features(array $valueByBarangay, string $focus, array $extraByBarangay = []): array
+    function hc_reco_locator(array $in, bool $linkable): array
     {
-        $features = [];
-        foreach (hc_gis_barangay_shapes() as $name => $shape) {
-            $features[] = [
-                'type' => 'Feature',
-                'properties' => [
-                    'name' => $name,
-                    'value' => (int) ($valueByBarangay[$name] ?? 0),
-                    'focus' => $name === $focus,
-                    'centroid' => $shape['centroid'],
-                    'extra' => $extraByBarangay[$name] ?? null,
-                ],
-                'geometry' => $shape['geometry'],
-            ];
+        $types = hc_consultation_type_meta();
+        $href = fn (string $page, array $q) => $linkable ? BASE_URL . '/subadmin/' . $page . '?' . http_build_query($q) : null;
+
+        // Medical records (diagnoses) are saved with their consultation:
+        // same patient, same day. Index consultations to point to it.
+        $byPatientDay = [];
+        foreach ($in['consultations'] as $c) {
+            $k = $c['patientId'] . '|' . substr((string) $c['dateTime'], 0, 10);
+            // Prefer a completed visit — those are the ones listed in History.
+            if (!isset($byPatientDay[$k]) || ($c['status'] === 'completed' && $byPatientDay[$k]['status'] !== 'completed')) {
+                $byPatientDay[$k] = $c;
+            }
         }
 
-        return ['type' => 'FeatureCollection', 'features' => $features];
+        $consultation = function (array $c) use ($types, $href): array {
+            $day = substr((string) $c['dateTime'], 0, 10);
+            $code = $c['consultationCode'] !== '' ? $c['consultationCode'] : hc_reco_short_ref($c['id']);
+            $typeLabel = $types[$c['consultationType']]['label'] ?? $c['consultationType'];
+            if ($c['status'] === 'completed' && in_array($c['consultationType'], ['walk_in', 'follow_up'], true)) {
+                return [
+                    'path' => 'Patient Management › Patient Profile › History',
+                    'note' => $code . ' · ' . $typeLabel . ' · ' . hc_reco_fmt_date($day, true),
+                    'href' => $href('history.php', ['id' => $c['patientId'], 'hisType' => $typeLabel, 'hisFrom' => $day, 'hisTo' => $day]),
+                ];
+            }
+
+            return [
+                'path' => 'Patient Management › Patient Profile',
+                'note' => $code . ' · ' . $typeLabel . ' · ' . ucfirst((string) $c['status'])
+                    . ($c['status'] !== 'completed' ? ' (not yet in History, which lists completed visits)' : ' (History lists walk-in and follow-up visits only)'),
+                'href' => $href('patient_profile.php', ['id' => $c['patientId']]),
+            ];
+        };
+
+        return [
+            'consultation' => $consultation,
+            'record' => function (string $patientId, string $day) use ($byPatientDay, $consultation, $href): array {
+                $c = $byPatientDay[$patientId . '|' . $day] ?? null;
+                if ($c !== null) {
+                    return $consultation($c);
+                }
+
+                return [
+                    'path' => 'Patient Management › Patient Profile › Overview',
+                    'note' => 'Consultation record of ' . hc_reco_fmt_date($day, true),
+                    'href' => $href('patient_profile.php', ['id' => $patientId]),
+                ];
+            },
+            'lab' => fn (array $d) => [
+                'path' => 'Patient Management › Patient Profile › Laboratory & X-ray',
+                'note' => (string) ($d['fields']['testName'] ?? 'Laboratory request'),
+                'href' => $href('laboratory_result_details.php', ['id' => $d['fields']['patientId'] ?? '', 'recordId' => $d['id'], 'type' => 'lab']),
+            ],
+            'xray' => fn (array $d) => [
+                'path' => 'Patient Management › Patient Profile › Laboratory & X-ray',
+                'note' => (string) ($d['fields']['examName'] ?? 'X-ray request'),
+                'href' => $href('laboratory_result_details.php', ['id' => $d['fields']['patientId'] ?? '', 'recordId' => $d['id'], 'type' => 'xray']),
+            ],
+        ];
+    }
+}
+
+if (!function_exists('hc_reco_sources')) {
+    /** The "Where this data comes from" panel: which module holds each input. */
+    function hc_reco_sources(string $riskType, string $facility, string $barangay, bool $linkable): array
+    {
+        $reports = fn (string $page, string $label) => $linkable ? ['label' => $label, 'href' => BASE_URL . '/subadmin/' . $page] : null;
+        $patients = [
+            'icon' => 'bi-geo-alt-fill',
+            'label' => 'Barangay',
+            'text' => 'Each record is counted for Barangay ' . $barangay . ' because the patient\'s registered address (Patient Management › patient profile) is in ' . $barangay . '. The barangay is not typed on the record itself.',
+            'link' => $reports('patient_management.php', 'Open Patient Management'),
+        ];
+
+        $main = match ($riskType) {
+            'disease_cluster' => [
+                ['icon' => 'bi-file-earmark-medical', 'label' => 'Diagnoses', 'text' => 'Consultation medical records saved by the doctors of ' . $facility . ' (the diagnosis, or the chief complaint when no diagnosis was entered). Each record is listed below with where to open it.',
+                    'link' => $reports('medical_history_reports.php', 'Open Medical History Reports')],
+                ['icon' => 'bi-journal-medical', 'label' => 'Disease matching', 'text' => 'The diagnosis text is matched to a notifiable disease using the Disease Registry (Admin › Disease Registry), which also sets whether a case counts as confirmed, probable, suspected or symptom-only.', 'link' => null],
+            ],
+            'lab_request_demand', 'xray_request_demand' => [
+                ['icon' => 'bi-droplet-fill', 'label' => $riskType === 'lab_request_demand' ? 'Laboratory requests' : 'X-ray requests',
+                    'text' => 'Requests ordered at ' . $facility . ', counted by their ordered date. Each one is in the patient\'s profile under Laboratory & X-ray.',
+                    'link' => $reports('lab_xray_reports.php', 'Open Lab & X-ray Reports')],
+            ],
+            default => [
+                ['icon' => 'bi-clipboard2-pulse', 'label' => 'Consultations', 'text' => 'Consultations recorded at ' . $facility . ' (every status), counted by their consultation date. Each one is in the patient\'s profile; completed walk-in and follow-up visits are under the History tab.',
+                    'link' => $reports('consultation_reports.php', 'Open Consultation Reports')],
+            ],
+        };
+
+        return array_merge($main, [$patients]);
     }
 }
 
@@ -170,7 +254,7 @@ if (!function_exists('hc_reco_evidence')) {
      * @param array $alert risk_alerts doc fields
      * @return array evidence payload, or ['error' => string]
      */
-    function hc_reco_evidence(array $alert): array
+    function hc_reco_evidence(array $alert, bool $linkable = false): array
     {
         $riskType = (string) ($alert['riskType'] ?? '');
         if (!in_array($riskType, HC_RECO_EVIDENCE_TYPES, true)) {
@@ -214,12 +298,15 @@ if (!function_exists('hc_reco_evidence')) {
                 'status' => $status,
             ],
             'generatedAt' => hc_risk_format_ts(hc_risk_now()),
+            'sources' => hc_reco_sources($riskType, $facility, $barangay, $linkable),
+            'linkable' => $linkable,
         ];
+        $loc = hc_reco_locator($in, $linkable);
 
         return $base + match ($riskType) {
-            'disease_cluster' => hc_reco_evidence_disease($alert, $in, $barangay, $basis, $today),
-            'consultation_forecast' => hc_reco_evidence_forecast($in, $barangay, $basis, $today),
-            default => hc_reco_evidence_demand($in, $barangay, $riskType, $basis, $today),
+            'disease_cluster' => hc_reco_evidence_disease($alert, $in, $barangay, $basis, $today, $loc),
+            'consultation_forecast' => hc_reco_evidence_forecast($in, $barangay, $basis, $today, $loc),
+            default => hc_reco_evidence_demand($in, $barangay, $riskType, $basis, $today, $loc),
         };
     }
 }
@@ -323,7 +410,7 @@ if (!function_exists('hc_reco_disease_window')) {
 }
 
 if (!function_exists('hc_reco_evidence_disease')) {
-    function hc_reco_evidence_disease(array $alert, array $in, string $barangay, array $basis, string $today): array
+    function hc_reco_evidence_disease(array $alert, array $in, string $barangay, array $basis, string $today, array $loc): array
     {
         $category = (string) ($alert['subject'] ?? '');
         $pt1 = hc_disease_demand_forecast($in['recordDocs'], $in['consultations'], $in['barangayById'], $in['ageById']);
@@ -334,11 +421,6 @@ if (!function_exists('hc_reco_evidence_disease')) {
         $window = hc_reco_fmt_date($w['cutoff14']) . ' – ' . hc_reco_fmt_date($basis['date'], true);
 
         return [
-            'map' => [
-                'metric' => $category . ' cases, ' . $window,
-                'geojson' => hc_reco_map_features($w['byBarangay'], $barangay),
-                'unmapped' => $w['unmapped'],
-            ],
             'calc' => [
                 'window' => $window,
                 'rows' => [
@@ -372,6 +454,7 @@ if (!function_exists('hc_reco_evidence_disease')) {
                     'ref' => hc_reco_short_ref($c['recordId'] ?? ''),
                     'detail' => $c['matchedText'] ?? '',
                     'tag' => $classLabels[$c['caseClassification']] ?? '',
+                    'where' => $loc['record']($c['patientId'], $c['date']),
                 ], array_slice($w['focus'], 0, HC_RECO_EVIDENCE_MAX_RECORDS)),
                 'total' => $w['count14'],
             ],
@@ -403,7 +486,7 @@ if (!function_exists('hc_reco_forecast_row')) {
 }
 
 if (!function_exists('hc_reco_evidence_forecast')) {
-    function hc_reco_evidence_forecast(array $in, string $barangay, array $basis, string $today): array
+    function hc_reco_evidence_forecast(array $in, string $barangay, array $basis, string $today, array $loc): array
     {
         $asOf = $basis['date'];
         $datesBy = array_fill_keys(HC_COVERED_BARANGAYS, []);
@@ -416,17 +499,6 @@ if (!function_exists('hc_reco_evidence_forecast')) {
             if ($bgy === $barangay) {
                 $focus[] = $c;
             }
-        }
-
-        // Map: actual consultations in the past 7 days, projection in the tooltip.
-        $value = [];
-        $extra = [];
-        foreach ($datesBy as $bgy => $dates) {
-            $r = hc_reco_forecast_row($dates, $asOf);
-            $value[$bgy] = $r['past7Total'];
-            $extra[$bgy] = $r['fit']['hasSignal']
-                ? ('Next 7 days: ~' . $r['forecastTotal'] . ($r['growthPct'] !== null ? ' (' . ($r['growthPct'] >= 0 ? '+' : '') . $r['growthPct'] . '%)' : ''))
-                : 'No reliable trend yet';
         }
 
         $b = hc_reco_forecast_row($datesBy[$barangay] ?? [], $asOf);
@@ -444,11 +516,6 @@ if (!function_exists('hc_reco_evidence_forecast')) {
         $pct = fn ($v) => $v === null ? '—' : (($v >= 0 ? '+' : '') . $v . '%');
 
         return [
-            'map' => [
-                'metric' => 'Consultations, ' . hc_reco_fmt_date($start7) . '–' . hc_reco_fmt_date($asOf) . ' (hover for the 7-day projection)',
-                'geojson' => hc_reco_map_features($value, $barangay, $extra),
-                'unmapped' => null,
-            ],
             'calc' => [
                 'window' => hc_reco_fmt_date($start30) . ' – ' . hc_reco_fmt_date($asOf, true) . ' (history) → next 7 days',
                 'rows' => [
@@ -482,7 +549,8 @@ if (!function_exists('hc_reco_evidence_forecast')) {
                     'date' => $day($c),
                     'ref' => $c['consultationCode'] !== '' ? $c['consultationCode'] : hc_reco_short_ref($c['id']),
                     'detail' => $c['chiefComplaint'],
-                    'tag' => $c['consultationType'],
+                    'tag' => (hc_consultation_type_meta()[$c['consultationType']]['label'] ?? $c['consultationType']) . ' · ' . ucfirst((string) $c['status']),
+                    'where' => $loc['consultation']($c),
                 ], array_slice($recent, 0, HC_RECO_EVIDENCE_MAX_RECORDS)),
                 'total' => count($recent),
             ],
@@ -537,7 +605,7 @@ if (!function_exists('hc_reco_demand_window')) {
 }
 
 if (!function_exists('hc_reco_evidence_demand')) {
-    function hc_reco_evidence_demand(array $in, string $barangay, string $riskType, array $basis, string $today): array
+    function hc_reco_evidence_demand(array $in, string $barangay, string $riskType, array $basis, string $today, array $loc): array
     {
         $n = (int) hc_risk_config()['demand']['window_days'];
 
@@ -549,8 +617,14 @@ if (!function_exists('hc_reco_evidence_demand')) {
                 fn ($d) => hc_reco_short_ref($d['id']), fn ($d) => trim((string) ($d['fields']['examName'] ?? 'X-ray') . ' ' . (string) ($d['fields']['bodyPart'] ?? '')), fn ($d) => (string) ($d['fields']['status'] ?? ''),
                 'X-ray requests', ['Date ordered', 'Request ref.', 'Exam', 'Status']],
             default => [$in['consultations'], fn ($c) => $c['dateTime'], fn ($c) => $c['patientId'],
-                fn ($c) => $c['consultationCode'] !== '' ? $c['consultationCode'] : hc_reco_short_ref($c['id']), fn ($c) => $c['chiefComplaint'], fn ($c) => $c['consultationType'],
+                fn ($c) => $c['consultationCode'] !== '' ? $c['consultationCode'] : hc_reco_short_ref($c['id']), fn ($c) => $c['chiefComplaint'],
+                fn ($c) => (hc_consultation_type_meta()[$c['consultationType']]['label'] ?? $c['consultationType']) . ' · ' . ucfirst((string) $c['status']),
                 'consultations', ['Date', 'Consultation', 'Chief complaint', 'Type']],
+        };
+        $whereOf = match ($riskType) {
+            'lab_request_demand' => $loc['lab'],
+            'xray_request_demand' => $loc['xray'],
+            default => $loc['consultation'],
         };
 
         $w = hc_reco_demand_window($rows, $dateOf, $patientOf, $in['barangayById'], $barangay, $basis['date'], $n);
@@ -560,11 +634,6 @@ if (!function_exists('hc_reco_evidence_demand')) {
         $c = hc_risk_config()['demand'];
 
         return [
-            'map' => [
-                'metric' => ucfirst($noun) . ', ' . $f($w['curStart']) . '–' . $f($w['curEnd']),
-                'geojson' => hc_reco_map_features($w['byBarangay'], $barangay),
-                'unmapped' => null,
-            ],
             'calc' => [
                 'window' => $f($w['curStart']) . '–' . $f($w['curEnd']) . ' vs ' . $f($w['prevStart']) . '–' . $f($w['prevEnd']),
                 'rows' => [
@@ -597,6 +666,7 @@ if (!function_exists('hc_reco_evidence_demand')) {
                     'ref' => $refOf($r),
                     'detail' => $detailOf($r),
                     'tag' => $tagOf($r),
+                    'where' => $whereOf($r),
                 ], array_slice($w['current'], 0, HC_RECO_EVIDENCE_MAX_RECORDS)),
                 'total' => $w['cur'],
             ],

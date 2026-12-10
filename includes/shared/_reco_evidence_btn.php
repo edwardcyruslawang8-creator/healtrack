@@ -8,6 +8,6 @@
 require_once __DIR__ . '/recommendation_evidence.php'; // HC_RECO_EVIDENCE_TYPES
 if (!empty($r['alertId']) && in_array($r['riskType'] ?? '', HC_RECO_EVIDENCE_TYPES, true)): ?>
 <button type="button" class="an-reco-evidence" data-reco-evidence="<?= htmlspecialchars($r['alertId']) ?>">
-    <i class="bi bi-geo-alt-fill"></i> View evidence &amp; location
+    <i class="bi bi-search"></i> View evidence &amp; data source
 </button>
 <?php endif; ?>
