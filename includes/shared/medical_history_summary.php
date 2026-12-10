@@ -17,7 +17,11 @@
  *     three different conditions counts once under each of them.
  *   - Labels are grouped case/whitespace-insensitively ("Seafood" and
  *     "seafood" are one allergy), shown with their most common spelling.
- *     Clinically different wording is NOT merged — no guessing.
+ *     For surgeries and family history, an explicit list of equivalent
+ *     names (hc_mh_label_aliases()) also folds misspellings and synonyms
+ *     into one label ("Type 2 Diabetes" → "Type 2 Diabetes Mellitus").
+ *     Anything not on that list is NOT merged — no fuzzy guessing, and
+ *     clinically different conditions (Type 1 vs Type 2) stay apart.
  *   - Percentages are of the patients in scope (after the patient
  *     filters), i.e. prevalence among those patients.
  *
@@ -46,6 +50,43 @@ if (!function_exists('hc_mh_categories')) {
             'allergies'  => ['label' => 'Allergies',          'collection' => 'allergies',          'field' => 'allergen'],
             'surgeries'  => ['label' => 'Past Surgeries & Procedures', 'collection' => 'surgical_history', 'field' => 'procedure'],
             'family'     => ['label' => 'Family History',     'collection' => 'family_history',     'field' => 'condition'],
+        ];
+    }
+}
+
+if (!function_exists('hc_mh_label_aliases')) {
+    /**
+     * Equivalent names per category: lower-cased variant => canonical
+     * label. Only exact, clinically equivalent wordings belong here.
+     */
+    function hc_mh_label_aliases(): array
+    {
+        return [
+            'surgeries' => [
+                'appendoctomy' => 'Appendectomy',
+                'appendectomy' => 'Appendectomy',
+                'cataract surgery, right eye' => 'Cataract Surgery',
+                'cataract surgery, left eye' => 'Cataract Surgery',
+                'cataract surgery (right eye)' => 'Cataract Surgery',
+                'cataract surgery (left eye)' => 'Cataract Surgery',
+                'cataract surgery' => 'Cataract Surgery',
+                'caesarean section' => 'Cesarean Section',
+                'c-section' => 'Cesarean Section',
+                'cesarean section' => 'Cesarean Section',
+            ],
+            'family' => [
+                'type 2 diabetes' => 'Type 2 Diabetes Mellitus',
+                'diabetes mellitus type 2' => 'Type 2 Diabetes Mellitus',
+                'type ii diabetes mellitus' => 'Type 2 Diabetes Mellitus',
+                't2dm' => 'Type 2 Diabetes Mellitus',
+                'type 2 diabetes mellitus' => 'Type 2 Diabetes Mellitus',
+                'type 1 diabetes' => 'Type 1 Diabetes Mellitus',
+                'diabetes mellitus type 1' => 'Type 1 Diabetes Mellitus',
+                't1dm' => 'Type 1 Diabetes Mellitus',
+                'type 1 diabetes mellitus' => 'Type 1 Diabetes Mellitus',
+                'high blood pressure' => 'Hypertension',
+                'hypertension' => 'Hypertension',
+            ],
         ];
     }
 }
@@ -133,6 +174,7 @@ if (!function_exists('hc_medical_history_summary')) {
         global $firestore;
 
         $categories = hc_mh_categories();
+        $aliases = hc_mh_label_aliases();
 
         // Patients in scope after the patient-level filters.
         $scoped = [];
@@ -159,6 +201,10 @@ if (!function_exists('hc_medical_history_summary')) {
             $barangayPatients = []; // barangay => [pid => true]
             $relations = [];      // normalized label => relation => [pid => true]
             $records = 0;
+            $canonicalNames = [];  // normalized => standardized label, from hc_mh_label_aliases()
+            foreach ($aliases[$key] ?? [] as $canonical) {
+                $canonicalNames[mb_strtolower($canonical)] = $canonical;
+            }
 
             foreach ($firestore->listDocuments($meta['collection']) as $doc) {
                 $f = $doc['fields'];
@@ -174,6 +220,10 @@ if (!function_exists('hc_medical_history_summary')) {
                     continue;
                 }
                 $norm = mb_strtolower($label);
+                if (isset($aliases[$key][$norm])) {
+                    $label = $aliases[$key][$norm];
+                    $norm = mb_strtolower($label);
+                }
 
                 $records++;
                 $groups[$norm]['spellings'][$label] = ($groups[$norm]['spellings'][$label] ?? 0) + 1;
@@ -195,7 +245,8 @@ if (!function_exists('hc_medical_history_summary')) {
             $items = [];
             foreach ($groups as $norm => $g) {
                 arsort($g['spellings']);
-                $displayLabel[$norm] = array_key_first($g['spellings']);
+                // A standardized name shows as listed; anything else in its most common spelling.
+                $displayLabel[$norm] = $canonicalNames[$norm] ?? array_key_first($g['spellings']);
                 $count = count($g['patients']);
                 $item = [
                     'label' => $displayLabel[$norm],

@@ -23,7 +23,10 @@ function initReportPageCharts() {
     if (!document.querySelector('[id^="mhChart-"], [id^="mhBarangayChart-"]')) return;
 
     const data = window.MEDICAL_HISTORY_DATA;
-    if (!data || typeof Chart === 'undefined') return;
+    if (!data || typeof Chart === 'undefined') {
+        document.querySelectorAll('.mhr-bar-box.is-loading').forEach(function (b) { b.classList.remove('is-loading'); });
+        return;
+    }
 
     const rootStyle = getComputedStyle(document.documentElement);
     const gridColor = rootStyle.getPropertyValue('--adm-border').trim() || '#ECEDF3';
@@ -37,10 +40,56 @@ function initReportPageCharts() {
 
     function patientsLabel(n) { return n + (n === 1 ? ' patient' : ' patients'); }
 
+    // Surgeries and family history get the fuller treatment: patient
+    // count at the end of each bar, an x-axis title, wrapped long names,
+    // and (family) a click that opens that condition's relationship
+    // breakdown below the chart.
+    const richCharts = { surgeries: true, family: true };
+    const scopePatients = data.scopePatients || 0;
+
+    function wrapLabel(text, max) {
+        if (text.length <= max) return text;
+        const lines = [];
+        let line = '';
+        text.split(' ').forEach(function (word) {
+            if (line && (line + ' ' + word).length > max) { lines.push(line); line = word; }
+            else line = line ? line + ' ' + word : word;
+        });
+        if (line) lines.push(line);
+        return lines;
+    }
+
+    const barValueLabels = {
+        id: 'mhBarValueLabels',
+        afterDatasetsDraw: function (chart) {
+            const ctx = chart.ctx;
+            const meta = chart.getDatasetMeta(0);
+            ctx.save();
+            ctx.font = '600 11px ' + (Chart.defaults.font.family || 'sans-serif');
+            ctx.fillStyle = tickColor;
+            ctx.textBaseline = 'middle';
+            meta.data.forEach(function (bar, i) {
+                ctx.fillText(Number(chart.data.datasets[0].data[i]).toLocaleString(), bar.x + 6, bar.y);
+            });
+            ctx.restore();
+        },
+    };
+
+    function openFamilyBreakdown(index) {
+        const item = document.querySelector('.mhr-fh-item[data-mh-family="' + index + '"]');
+        if (!item) return;
+        item.open = true;
+        item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        item.classList.add('is-flash');
+        setTimeout(function () { item.classList.remove('is-flash'); }, 1200);
+    }
+
     Object.keys(data.charts || {}).forEach(function (key) {
         const canvas = document.getElementById('mhChart-' + key);
         const set = data.charts[key];
         if (!canvas || !set.values.length) return;
+        const rich = !!richCharts[key];
+        const maxValue = Math.max.apply(null, set.values);
 
         __medicalHistoryCharts.push(new Chart(canvas, {
             type: 'bar',
@@ -49,31 +98,62 @@ function initReportPageCharts() {
                 datasets: [{
                     data: set.values,
                     backgroundColor: categoryColors[key] || '#1A73E8',
+                    hoverBackgroundColor: categoryColors[key] || '#1A73E8',
                     borderRadius: 4,
                     borderSkipped: 'start',
-                    barThickness: 16,
+                    barThickness: rich ? 18 : 16,
                 }],
             },
+            plugins: rich ? [barValueLabels] : [],
             options: {
                 indexAxis: 'y',
                 responsive: true,
                 maintainAspectRatio: false,
+                layout: rich ? { padding: { right: 8 } } : {},
+                onClick: key === 'family' ? function (evt, elements) {
+                    if (elements.length) openFamilyBreakdown(elements[0].index);
+                } : undefined,
+                onHover: key === 'family' ? function (evt, elements) {
+                    evt.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+                } : undefined,
                 plugins: {
                     legend: { display: false },
                     tooltip: {
                         callbacks: {
+                            title: function (items) { return set.labels[items[0].dataIndex]; },
                             label: function (ctx) {
-                                return patientsLabel(ctx.parsed.x) + ' (' + set.pcts[ctx.dataIndex] + '% of patients)';
+                                if (!rich) return patientsLabel(ctx.parsed.x) + ' (' + set.pcts[ctx.dataIndex] + '% of patients)';
+                                return patientsLabel(ctx.parsed.x);
                             },
+                            afterLabel: function (ctx) {
+                                if (!rich) return '';
+                                return set.pcts[ctx.dataIndex] + '% of ' + Number(scopePatients).toLocaleString() + ' patients in this view';
+                            },
+                            footer: function () { return key === 'family' ? 'Click to see relationships' : ''; },
                         },
                     },
                 },
                 scales: {
-                    x: { beginAtZero: true, ticks: { color: tickColor, precision: 0 }, grid: { color: gridColor } },
-                    y: { ticks: { color: tickColor, autoSkip: false }, grid: { display: false } },
+                    x: {
+                        beginAtZero: true,
+                        // Headroom so the count after the longest bar fits.
+                        suggestedMax: rich ? Math.ceil(maxValue * 1.12) : undefined,
+                        ticks: { color: tickColor, precision: 0 },
+                        grid: { color: gridColor },
+                        title: rich ? { display: true, text: 'Number of Unique Patients', color: tickColor, font: { size: 11.5, weight: '600' } } : { display: false },
+                    },
+                    y: {
+                        ticks: {
+                            color: tickColor,
+                            autoSkip: false,
+                            callback: rich ? function (value) { return wrapLabel(String(this.getLabelForValue(value)), 24); } : undefined,
+                        },
+                        grid: { display: false },
+                    },
                 },
             },
         }));
+        if (canvas.parentElement) canvas.parentElement.classList.remove('is-loading');
     });
 
     Object.keys(data.barangay || {}).forEach(function (key) {
