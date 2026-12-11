@@ -141,11 +141,16 @@ if (!function_exists('hc_chatbot_scope_rule_violation')) {
         // Strip question wrappers and number words, then see whether
         // anything but numbers, operators and math words is left.
         $core = preg_replace('/^(hey |hi |hello |please |pls |can you |could you |kindly )*(tell me |help me |)?(what is|what\'?s|whats|how much is|how many is|calculate|compute|evaluate|solve|work out|ano ang|ano yung|magkano ang|ilan ang|pila ang|unsa ang)\s*/u', '', $lower);
-        $core = trim(preg_replace('/[?!.,=]+/u', ' ', $core));
-        $mathWords = '(plus|minus|times|multiplied by|divided by|over|into|squared|cubed|to the power of|power|percent of|% of|of|mod|modulo|sqrt|root|dagdag|bawas|beses|hati|ug|and|x)';
+        // An arithmetic command word ("add 15 and 5", "multiply 6 by 7",
+        // "sum of 15 and 20", "pakicompute ang 5 + 5") followed by
+        // nothing but numbers is arithmetic too.
+        $verbless = preg_replace('/^(the )?(add|subtract|multiply|divide|sum( up)?|total|difference|product|quotient|average|mean|pakicompute|paki-?compute|i-?compute|kwentahin|kuwentahin|pakisolve|i-?add|i-?multiply|i-?divide|pagsamahin|ibawas|i-?total)( of| between| ang| ng)?\s+/u', '', $core);
+        $hadVerb = $verbless !== $core;
+        $core = trim(preg_replace('/[?!.,=]+|\bequals?\b|\bequal to\b/u', ' ', $verbless));
+        $mathWords = '(plus|minus|times|multiplied by|divided by|over|into|squared|cubed|to the power of|power|percent of|% of|of|mod|modulo|sqrt|root|dagdag|bawas|beses|hati|ug|and|at|from|by|with|to|x)';
         if ($core !== '' && preg_match('/\d/u', $core)
             && preg_match('/^[\d\s\.\(\)\+\-\*\/×÷\^%]*(?:\s*' . $mathWords . '\s*[\d\s\.\(\)\+\-\*\/×÷\^%]*)*$/u', $core)
-            && preg_match('/[\+\-\*\/×÷\^%]|\b(plus|minus|times|multiplied|divided|over|squared|cubed|power|percent|mod|modulo|sqrt|root|dagdag|bawas|beses|hati)\b|\d\s*x\s*\d/u', $core)) {
+            && ($hadVerb || preg_match('/[\+\-\*\/×÷\^%]|\b(plus|minus|times|multiplied|divided|over|squared|cubed|power|percent|mod|modulo|sqrt|root|dagdag|bawas|beses|hati)\b|\d\s*x\s*\d/u', $core))) {
             return 'arithmetic';
         }
 
