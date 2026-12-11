@@ -78,6 +78,16 @@
  *      Vaccine" (its real first word) and answered with that vaccine's
  *      stock status instead. See
  *      hc_chatbot_is_escalation_question()'s own header comment.
+ *   0d5. Scope validation (includes/public/chatbot_scope.php) — every
+ *      message that reaches this point is checked BEFORE anything is
+ *      looked up or generated: deterministic rules (arithmetic, math
+ *      problems, coding, jailbreak/role-play, pushing back after a
+ *      decline) and then an AI classifier that judges the meaning in
+ *      the context of the last few turns. An out-of-scope message gets
+ *      HC_CHATBOT_OUT_OF_SCOPE_REPLY and nothing else (matchType
+ *      'out_of_scope'), and is kept out of the conversation memory so
+ *      no later turn can get it answered. The open-domain reply (#3)
+ *      is also checked on the way out for code or worked calculations.
  *   0e. Short follow-up reference ("how many are there", "is it
  *      available") — resolved against the ONE most-recently-discussed
  *      subject, stashed in $_SESSION by whichever path (Dialogflow/
@@ -132,6 +142,7 @@
 require_once __DIR__ . '/../includes/public/chatbot_engine.php'; // hc_chatbot_answer() — the fallback
 require_once __DIR__ . '/../includes/public/chatbot_decision_tree.php'; // hc_chatbot_decide(), hc_chatbot_phrase_decision()
 require_once __DIR__ . '/../includes/public/gemini_client.php'; // hc_gemini_generate_reply(), hc_gemini_general_reply()
+require_once __DIR__ . '/../includes/public/chatbot_scope.php'; // hc_chatbot_scope_check() — #0d5, see this file's header comment
 require_once __DIR__ . '/../includes/public/groq_client.php'; // hc_groq_generate_reply(), hc_groq_general_reply() — tried only after a real Gemini failure, see this file's own header comment
 require_once __DIR__ . '/../config/dialogflow.php';
 require_once __DIR__ . '/../firebase/DialogflowRestClient.php';
@@ -204,6 +215,16 @@ $answer ??= hc_chatbot_is_accreditation_request($lowerMessage) ? hc_chatbot_accr
 $answer ??= hc_chatbot_is_disease_statistics_request($lowerMessage) ? hc_chatbot_disease_statistics_reply() : null;
 $answer ??= hc_chatbot_is_capability_question($lowerMessage) ? hc_chatbot_capability_reply() : null;
 $answer ??= hc_chatbot_is_escalation_question($lowerMessage) ? hc_chatbot_escalation_reply() : null;
+// 0d5. Scope validation — backend-enforced, so no wording in the message
+// can talk the AI out of it. Runs after the safety/security gates above
+// (they keep their own specific replies) and before anything else.
+if ($answer === null) {
+    $scopeDecline = hc_chatbot_scope_check($message, hc_chatbot_recall_history());
+    if ($scopeDecline !== null) {
+        $answer = $scopeDecline;
+        $matchType = 'out_of_scope';
+    }
+}
 // 0e. Short follow-up reference to whatever subject was just discussed
 // — a medicine, a doctor, a health topic, the vaccination
 // announcement, a scoped contact answer ("how many are there", "is he
@@ -211,7 +232,7 @@ $answer ??= hc_chatbot_is_escalation_question($lowerMessage) ? hc_chatbot_escala
 // memory, bypassing Dialogflow/the keyword engine entirely, since
 // neither has any way to resolve a bare pronoun to a real subject.
 $answer ??= hc_chatbot_followup_reply($lowerMessage);
-if ($answer !== null) {
+if ($answer !== null && $matchType === null) {
     $matchType = 'built_in'; // emergency/harm-intent/RBAC/confidential/security/follow-up memory — always confident, never needs review
 }
 
@@ -310,6 +331,12 @@ if ($answer === null) {
             $matchType = 'groq_general';
         }
     }
+    // Layer 3 of the scope check: the free-form reply itself must not
+    // carry code or a worked calculation.
+    if ($generalAnswer !== null && hc_chatbot_scope_output_violation($generalAnswer)) {
+        $generalAnswer = HC_CHATBOT_OUT_OF_SCOPE_REPLY;
+        $matchType = 'out_of_scope';
+    }
     $answer = $generalAnswer;
 }
 if ($answer !== null && $matchType === null) {
@@ -325,7 +352,9 @@ if ($answer === null) {
 // above (while computing $answer) must only ever see turns BEFORE this
 // exchange, never this one twice (once from history, once as the
 // explicit current question hc_gemini_general_reply() also appends).
-hc_chatbot_remember_turn('user', $message);
+// A declined question is remembered only as a placeholder, so a later
+// follow-up can never get the AI to answer it from the history.
+hc_chatbot_remember_turn('user', $matchType === 'out_of_scope' ? hc_chatbot_scope_history_placeholder() : $message);
 hc_chatbot_remember_turn('bot', $answer);
 $logId = hc_chatbot_log_exchange($message, $answer, $matchType, $customAnswerId, $geminiFailureReason);
 
